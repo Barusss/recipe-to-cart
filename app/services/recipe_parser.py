@@ -19,7 +19,7 @@ class JsonLdParser(HTMLParser):
 
     def handle_starttag(self, tag, attrs):
         if tag == "script":
-            if dict(attrs).get("type", "").lower() == "application/ld+json":
+            if (dict(attrs).get("type") or "").lower() == "application/ld+json":
                 self.current = []
 
     def handle_data(self, data):

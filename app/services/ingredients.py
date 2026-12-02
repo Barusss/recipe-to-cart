@@ -99,6 +99,8 @@ def parse_ingredient(line: str) -> Ingredient:
     for symbol, value in VULGAR.items():
         text = text.replace(symbol, " " + value)
     text = " ".join(text.split())
+    if re.search(r"\d\s*[-–—]\s*\d", text):
+        return Ingredient(normalize_name(line), note=line)
     unknown = UNKNOWN.search(text)
     if unknown:
         name = normalize_name(text[:unknown.start()])

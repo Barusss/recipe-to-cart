@@ -26,7 +26,7 @@ class IngredientTests(unittest.TestCase):
 
     def test_unknown_not_lost(self):
         for line in ("соль по вкусу", "2–3 помидора", "1/0 г соли",
-                     "2 стакана муки", "0 г сахара"):
+                     "2 стакана муки", "0 г сахара", "мука 2 - 3 г"):
             with self.subTest(line=line):
                 item = parse_ingredient(line)
                 self.assertIsNone(item.amount)
