@@ -34,50 +34,60 @@ RecipeToCart помогает планировать покупки для пр�
 | Участник | Направление | Зона ответственности |
 | --- | --- | --- |
 | 1 | Frontend + UI/UX | Дизайн, страницы, формы, интеграция с API, проверка пользовательских сценариев |
-| 2 | Backend + Database | Архитектура сервера, авторизация, модели БД, REST API, CRUD, серверные тесты |
+| 2 | Backend + Database | Архитектура сервера, авторизация, модели БД, Django views, URL routing, CRUD, серверные тесты |
 | 3 | Data Processing + DevOps | Парсинг рецептов, нормализация ингредиентов, пересчет порций, список покупок, тесты алгоритмов, Docker и облачный деплой |
 
 Конкретные исполнители назначаются командой в [Issues](https://github.com/Barusss/recipe-to-cart/issues).
 
-## Предлагаемый стек
+## Стек технологий
 
 | Компонент | Технологии |
 | --- | --- |
-| Frontend | HTML, CSS, JavaScript, Bootstrap |
-| Backend | Python, FastAPI |
-| База данных | PostgreSQL, SQLAlchemy |
-| Парсинг | Requests, BeautifulSoup4; JSON-LD при наличии |
-| Тестирование | pytest |
+| Frontend | HTML5, CSS3, JavaScript, Bootstrap 5, Django Templates |
+| Backend | Python 3.12, Django |
+| База данных | PostgreSQL, Django ORM, Django Migrations |
+| Авторизация | Django Auth, сессии |
+| Парсинг | Requests, BeautifulSoup4 при необходимости; JSON-LD, html.parser |
+| Обработка данных | re, fractions, dataclasses |
+| Тестирование | unittest, Django TestCase |
+| Веб-сервер | Gunicorn |
+| CI | GitHub Actions |
 | Развертывание | Docker, Docker Compose |
 | Контроль версий | Git, GitHub |
 
-Стек предварительный, окончательный выбор согласовывается командой. Для MVP достаточно одного серверного приложения и одной базы данных, без микросервисов.
+Django — выбранный веб-фреймворк. Остальные компоненты стека могут уточняться командой. Для MVP достаточно одного серверного приложения и одной базы данных, без микросервисов.
 
 ## Архитектура
 
 ```mermaid
 flowchart TD
-    UI[Frontend] <--> API[FastAPI]
+    UI[Frontend] <--> API[Django]
     API <--> DB[(PostgreSQL)]
     API --> Parser[Импорт рецептов]
     Parser --> External[Сайты рецептов]
     API --> Calc[Нормализация и расчет покупок]
 ```
 
-Backend отвечает за доступ к данным и HTTP API. Модули импорта и расчета реализуются как самостоятельные Python-модули внутри приложения, а не отдельные серверы.
+Django отвечает за маршрутизацию, представления, шаблоны, авторизацию и доступ к данным. JSON-эндпоинты добавляются по необходимости. Модули импорта и расчета реализуются как самостоятельные Python-модули внутри приложения, а не отдельные серверы.
 
 ## Предлагаемая структура репозитория
 
 ```text
 recipe-to-cart/
+├── manage.py
+├── config/
+│   ├── settings.py
+│   ├── urls.py
+│   └── wsgi.py
 ├── app/
-│   ├── main.py
-│   ├── api/
-│   ├── models/
-│   ├── schemas/
-│   ├── services/
-│   └── db/
-├── frontend/
+│   ├── models.py
+│   ├── views.py
+│   ├── urls.py
+│   ├── forms.py
+│   ├── migrations/
+│   └── services/
+├── templates/
+├── static/
 ├── tests/
 ├── Dockerfile
 ├── compose.yaml
@@ -118,4 +128,4 @@ recipe-to-cart/
 
 На защите команда представляет постановку задачи, стек технологий и демонстрацию приложения. Каждый участник должен быть готов объяснить собственный код и взаимодействие модулей. Предоставляется ссылка на GitHub.
 
-**Статус:** проектирование. Реализация еще не начата.
+**Статус:** начата реализация модулей обработки рецептов (PR #4). Django-проект еще предстоит создать.
