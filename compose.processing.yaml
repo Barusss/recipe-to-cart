@@ -1,0 +1,6 @@
+services:
+  processing-tests:
+    build:
+      context: .
+      dockerfile: Dockerfile.processing
+    network_mode: none
