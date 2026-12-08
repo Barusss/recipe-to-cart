@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+
+{% block title %}Регистрация — RecipeToCart{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-12 col-md-8 col-lg-6 col-xl-5">
+        <div class="card auth-card mx-auto border-0 shadow-sm">
+            <div class="card-body">
+                <h1 class="h3 mb-2">Создание аккаунта</h1>
+                <p class="text-secondary mb-4">
+                    Зарегистрируйтесь, чтобы сохранять рецепты и собирать списки покупок.
+                </p>
+
+                {% for error in form.non_field_errors %}
+                    <div class="alert alert-danger py-2" role="alert">{{ error }}</div>
+                {% endfor %}
+
+                <form method="post" action="{% url 'register' %}" novalidate>
+                    {% csrf_token %}
+                    {% for field in form %}
+                        {% include "partials/form_field.html" with field=field %}
+                    {% endfor %}
+
+                    <button type="submit" class="btn btn-warning w-100 py-2 mt-2">
+                        Зарегистрироваться
+                    </button>
+                </form>
+
+                <p class="text-center text-secondary mt-4 mb-0">
+                    Уже есть аккаунт?
+                    <a href="{% url 'login' %}">Войти</a>
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

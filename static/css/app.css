@@ -1,0 +1,25 @@
+:root {
+    --rtc-accent: #ffc107;
+}
+
+body {
+    background-color: #f6f7f9;
+}
+
+.navbar-brand {
+    letter-spacing: 0.01em;
+}
+
+.auth-card {
+    max-width: 34rem;
+}
+
+.auth-card .card-body {
+    padding: 2rem;
+}
+
+@media (min-width: 768px) {
+    .auth-card .card-body {
+        padding: 2.5rem 3rem;
+    }
+}
