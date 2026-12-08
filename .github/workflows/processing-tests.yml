@@ -2,10 +2,12 @@ name: Recipe processing tests
 on:
   push:
     branches:
-      - feature/recipe-processing
+      - 'feature/**'
+      - dev
+      - test
       - main
   pull_request:
-    branches: [main]
+    branches: [dev, test, main]
 
 permissions:
   contents: read
