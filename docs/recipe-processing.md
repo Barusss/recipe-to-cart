@@ -1,6 +1,6 @@
 # Парсинг и обработка данных — этапы 1 и 2
 
-Модули не зависят от веб-фреймворка и базы данных. Python 3.10+; внешние пакеты не нужны.
+Модули не зависят от веб-фреймворка и базы данных. Python 3.10+; основные алгоритмы используют стандартную библиотеку, экспериментальный HTML-адаптер Викиучебника использует BeautifulSoup4.
 
 ## Контракт для Backend
 
@@ -48,9 +48,14 @@ for item in build_shopping_list([(recipe, None)]):
 
 Тесты импорта используют mock вместо реальных HTTP-запросов.
 
+## Экспериментальный импорт Викиучебника
+
+См. [пилот внешних источников](source-pilot.md). Адаптер работает с одним списком ингредиентов, живой сетевой тест одной страницы пройден через GitHub Actions. Публичный API не подключен до более широкой проверки и согласования атрибуции.
+
 ## Проверка
 
 ```bash
+python -m pip install -r requirements-processing.txt
 python -m unittest discover -s tests -v
 docker compose -f compose.processing.yaml up --build --abort-on-container-exit --exit-code-from processing-tests
 ```
