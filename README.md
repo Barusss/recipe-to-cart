@@ -44,7 +44,7 @@ RecipeToCart помогает планировать покупки для пр�
 | Компонент | Технологии |
 | --- | --- |
 | Frontend | HTML5, CSS3, JavaScript, Bootstrap 5, Django Templates |
-| Backend | Python 3.12, Django |
+| Backend | Python 3.12, Django, Django REST Framework |
 | База данных | PostgreSQL, Django ORM, Django Migrations |
 | Авторизация | Django Auth, сессии |
 | Парсинг | Requests, BeautifulSoup4 при необходимости; JSON-LD, html.parser |
@@ -83,14 +83,18 @@ recipe-to-cart/
 ├── app/
 │   ├── apps.py
 │   ├── models.py
+│   ├── serializers.py
 │   ├── views.py
 │   ├── urls.py
+│   ├── test_api.py
 │   ├── forms.py
 │   ├── migrations/
 │   └── services/
 ├── templates/
 ├── static/
 ├── tests/
+├── docs/
+│   └── api.md
 ├── Dockerfile
 ├── compose.yaml
 ├── requirements.txt
@@ -98,6 +102,7 @@ recipe-to-cart/
 ```
 
 Настройки проекта находятся в `config/`, модели — в приложении `app`. Миграции и настройка рабочей базы данных будут добавлены отдельным этапом.
+Контракт JSON API описан в [`docs/api.md`](docs/api.md).
 
 ### Локальная проверка
 
@@ -106,6 +111,8 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 python manage.py check
+python manage.py test
+python -m unittest discover -s tests
 ```
 
 ## План разработки
@@ -142,4 +149,4 @@ python manage.py check
 
 На защите команда представляет постановку задачи, стек технологий и демонстрацию приложения. Каждый участник должен быть готов объяснить собственный код и взаимодействие модулей. Предоставляется ссылка на GitHub.
 
-**Статус:** модули обработки рецептов и импорт TheMealDB влиты в `dev` (PR #4). Создан каркас Django-проекта и модели; настройка рабочей базы данных и миграции — следующий этап.
+**Статус:** модули обработки рецептов и импорт TheMealDB влиты в `dev` (PR #4). Созданы каркас Django, модели и REST API v1; настройка рабочей базы данных и миграции — следующий этап.
