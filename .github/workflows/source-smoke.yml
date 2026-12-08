@@ -24,4 +24,6 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r requirements-processing.txt
       - run: python -m scripts.check_recipe_sources
-      - run: python -m scripts.probe_recipe_sites
+      - name: Probe commercial sites only on manual runs
+        if: github.event_name == 'workflow_dispatch'
+        run: python -m scripts.probe_recipe_sites
