@@ -1,0 +1,290 @@
+from fractions import Fraction
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from rest_framework.test import APIClient, APITestCase
+
+from app.services.ingredients import Ingredient as ProcessingIngredient
+from app.services.recipe_parser import RecipeParseError
+from app.services.shopping import Recipe as ProcessingRecipe
+
+from .models import (
+    Ingredient,
+    Recipe,
+    RecipeIngredient,
+    ShoppingListItem,
+)
+
+
+class AuthAPITests(APITestCase):
+    def test_register_sets_session_and_csrf_cookie(self):
+        response = self.client.get("/api/v1/auth/csrf/")
+        self.assertEqual(response.status_code, 200)
+        csrf_token = response.data["csrfToken"]
+
+        response = self.client.post(
+            "/api/v1/auth/register/",
+            {
+                "username": "new-cook",
+                "password": "Long-Random-Password-938!",
+            },
+            format="json",
+            HTTP_X_CSRFTOKEN=csrf_token,
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data["username"], "new-cook")
+        response = self.client.get("/api/v1/auth/me/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["username"], "new-cook")
+
+    def test_auth_writes_enforce_csrf(self):
+        client = APIClient(enforce_csrf_checks=True)
+        register_data = {
+            "username": "csrf-cook",
+            "password": "Long-Random-Password-938!",
+        }
+
+        response = client.post(
+            "/api/v1/auth/register/",
+            register_data,
+            format="json",
+        )
+        self.assertEqual(response.status_code, 403)
+
+        csrf = client.get("/api/v1/auth/csrf/").data["csrfToken"]
+        response = client.post(
+            "/api/v1/auth/register/",
+            register_data,
+            format="json",
+            HTTP_X_CSRFTOKEN=csrf,
+        )
+        self.assertEqual(response.status_code, 201)
+
+        csrf = client.get("/api/v1/auth/csrf/").data["csrfToken"]
+        response = client.post(
+            "/api/v1/auth/logout/",
+            format="json",
+            HTTP_X_CSRFTOKEN=csrf,
+        )
+        self.assertEqual(response.status_code, 204)
+
+        csrf = client.get("/api/v1/auth/csrf/").data["csrfToken"]
+        response = client.post(
+            "/api/v1/auth/login/",
+            register_data,
+            format="json",
+            HTTP_X_CSRFTOKEN=csrf,
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["username"], "csrf-cook")
+
+
+class RecipeAPITests(APITestCase):
+    def setUp(self):
+        user_model = get_user_model()
+        self.owner = user_model.objects.create_user(username="owner")
+        self.other_user = user_model.objects.create_user(username="other")
+        self.recipe = Recipe.objects.create(
+            owner=self.owner,
+            title="Пирог",
+            instructions="Испечь.",
+            servings=4,
+            is_published=True,
+        )
+
+    def test_anonymous_catalog_only_returns_published_recipes(self):
+        Recipe.objects.create(
+            owner=self.owner,
+            title="Черновик",
+            instructions="",
+            servings=2,
+        )
+
+        response = self.client.get("/api/v1/recipes/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([item["title"] for item in response.data], ["Пирог"])
+
+    def test_create_recipe_with_nested_ingredients(self):
+        self.client.force_authenticate(self.owner)
+
+        response = self.client.post(
+            "/api/v1/recipes/",
+            {
+                "title": "Блины",
+                "instructions": "Смешать и пожарить.",
+                "servings": 4,
+                "ingredients": [
+                    {
+                        "name": "мука",
+                        "quantity": "200",
+                        "unit": "г",
+                    },
+                    {
+                        "name": "соль",
+                        "quantity": None,
+                        "note": "по вкусу",
+                    },
+                ],
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data["owner"], "owner")
+        self.assertEqual(len(response.data["ingredients"]), 2)
+        self.assertEqual(
+            RecipeIngredient.objects.filter(recipe_id=response.data["id"]).count(),
+            2,
+        )
+        self.assertEqual(Ingredient.objects.count(), 2)
+
+    def test_only_owner_can_modify_recipe(self):
+        self.client.force_authenticate(self.other_user)
+
+        response = self.client.patch(
+            f"/api/v1/recipes/{self.recipe.pk}/",
+            {"title": "Изменено"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.recipe.refresh_from_db()
+        self.assertEqual(self.recipe.title, "Пирог")
+
+    @patch("app.views.import_meal")
+    def test_import_recipe_creates_private_draft(self, import_meal_mock):
+        self.client.force_authenticate(self.owner)
+        import_meal_mock.return_value = ProcessingRecipe(
+            title="Imported meal",
+            ingredients=(ProcessingIngredient("rice", Fraction(200), "г"),),
+            servings=None,
+            source_url="https://www.themealdb.com/api/json/v1/1/lookup.php?i=123",
+        )
+
+        response = self.client.post(
+            "/api/v1/recipes/import/",
+            {"meal_id": "123"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertIsNone(response.data["servings"])
+        self.assertFalse(response.data["is_published"])
+        self.assertEqual(response.data["ingredients"][0]["quantity"], "200.000")
+        self.assertEqual(Recipe.objects.get(pk=response.data["id"]).owner, self.owner)
+        import_meal_mock.assert_called_once_with("123")
+
+    @patch("app.views.import_meal")
+    def test_import_rejects_arbitrary_url(self, import_meal_mock):
+        self.client.force_authenticate(self.owner)
+
+        response = self.client.post(
+            "/api/v1/recipes/import/",
+            {"meal_id": "https://example.org"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        import_meal_mock.assert_not_called()
+
+    @patch("app.views.import_meal", side_effect=RecipeParseError("Could not contact TheMealDB"))
+    def test_import_maps_provider_failure_to_502(self, import_meal_mock):
+        self.client.force_authenticate(self.owner)
+
+        response = self.client.post(
+            "/api/v1/recipes/import/",
+            {"meal_id": "123"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 502)
+        import_meal_mock.assert_called_once_with("123")
+
+
+class ShoppingListAPITests(APITestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(username="shopper")
+        self.client.force_authenticate(self.user)
+        flour = Ingredient.objects.create(name="мука")
+        first = Recipe.objects.create(
+            owner=self.user,
+            title="Рецепт 1",
+            instructions="",
+            servings=2,
+            is_published=True,
+        )
+        second = Recipe.objects.create(
+            owner=self.user,
+            title="Рецепт 2",
+            instructions="",
+            servings=4,
+            is_published=True,
+        )
+        RecipeIngredient.objects.create(
+            recipe=first,
+            ingredient=flour,
+            source_name="мука",
+            quantity=200,
+            unit="г",
+        )
+        RecipeIngredient.objects.create(
+            recipe=second,
+            ingredient=flour,
+            source_name="мука",
+            quantity=300,
+            unit="г",
+        )
+        self.recipes = (first, second)
+
+    def test_generate_and_check_aggregated_list_items(self):
+        response = self.client.post(
+            "/api/v1/shopping-lists/",
+            {
+                "name": "На выходные",
+                "recipes": [
+                    {"recipe_id": self.recipes[0].pk, "servings": 4},
+                    {"recipe_id": self.recipes[1].pk, "servings": 2},
+                ],
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(len(response.data["items"]), 1)
+        item = response.data["items"][0]
+        self.assertEqual(item["name"], "мука")
+        self.assertEqual(item["quantity"], "550.000")
+        self.assertFalse(item["is_checked"])
+
+        response = self.client.patch(
+            f"/api/v1/shopping-lists/{response.data['id']}/items/{item['id']}/",
+            {"is_checked": True},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.data["is_checked"])
+        self.assertTrue(
+            ShoppingListItem.objects.get(pk=item["id"]).is_checked
+        )
+
+    def test_user_cannot_generate_list_from_another_users_private_recipe(self):
+        private_recipe = Recipe.objects.create(
+            owner=get_user_model().objects.create_user(username="private"),
+            title="Личный",
+            instructions="",
+            servings=2,
+        )
+
+        response = self.client.post(
+            "/api/v1/shopping-lists/",
+            {
+                "name": "Список",
+                "recipes": [{"recipe_id": private_recipe.pk}],
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
