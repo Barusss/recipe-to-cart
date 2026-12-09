@@ -4,7 +4,11 @@ from fractions import Fraction
 
 from app.domain.ingredients import Ingredient, parse_ingredient
 from app.services.recipe_parser import RecipeParseError, parse_recipe_html
-from app.domain.shopping import Recipe, build_shopping_list, scale_ingredients
+from app.domain.shopping import (
+    RecipeForShopping,
+    build_shopping_list,
+    scale_ingredients,
+)
 
 
 class IngredientTests(unittest.TestCase):
@@ -67,13 +71,13 @@ class RecipeParserTests(unittest.TestCase):
 
 class ShoppingTests(unittest.TestCase):
     def test_aggregate_scaled(self):
-        first = Recipe("Первый", (parse_ingredient("200 г муки"),), 2)
-        second = Recipe("Второй", (parse_ingredient("0,3 кг муки"),), 4)
+        first = RecipeForShopping("Первый", (parse_ingredient("200 г муки"),), 2)
+        second = RecipeForShopping("Второй", (parse_ingredient("0,3 кг муки"),), 4)
         self.assertEqual(build_shopping_list([(first, 4), (second, 2)]),
                          [Ingredient("мука", Fraction(550), "г")])
 
     def test_incompatible_and_unknown(self):
-        recipe = Recipe("Тест", tuple(map(parse_ingredient, [
+        recipe = RecipeForShopping("Тест", tuple(map(parse_ingredient, [
             "100 г молока", "200 мл молока", "соль по вкусу", "соль по вкусу",
         ])), 2)
         result = build_shopping_list([(recipe, 4)])
@@ -84,7 +88,7 @@ class ShoppingTests(unittest.TestCase):
         self.assertIsNone(result[3].amount)
 
     def test_missing_or_invalid_servings(self):
-        recipe = Recipe("Тест", (parse_ingredient("2 яйца"),), None)
+        recipe = RecipeForShopping("Тест", (parse_ingredient("2 яйца"),), None)
         self.assertEqual(scale_ingredients(recipe)[0].amount, 2)
         for servings in (0, 3):
             with self.assertRaises(ValueError):

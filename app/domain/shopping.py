@@ -7,14 +7,17 @@ from .ingredients import Ingredient, normalize_ingredient
 
 
 @dataclass(frozen=True)
-class Recipe:
+class RecipeForShopping:
     title: str
     ingredients: tuple[Ingredient, ...]
     servings: int | None
     source_url: str = ""
 
 
-def scale_ingredients(recipe: Recipe, servings: int | None = None) -> list[Ingredient]:
+def scale_ingredients(
+    recipe: RecipeForShopping,
+    servings: int | None = None,
+) -> list[Ingredient]:
     if servings is None:
         factor = Fraction(1)
     else:
@@ -32,7 +35,7 @@ def scale_ingredients(recipe: Recipe, servings: int | None = None) -> list[Ingre
 
 
 def build_shopping_list(
-    selections: Iterable[tuple[Recipe, int | None]],
+    selections: Iterable[tuple[RecipeForShopping, int | None]],
 ) -> list[Ingredient]:
     """Group only known amounts with identical normalized names and units."""
     totals = {}

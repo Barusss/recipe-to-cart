@@ -7,7 +7,7 @@ from bs4 import BeautifulSoup
 
 from app.domain.ingredients import clean, parse_ingredient
 from .recipe_parser import RecipeParseError, parse_servings
-from app.domain.shopping import Recipe
+from app.domain.shopping import RecipeForShopping
 
 
 API_URL = "https://ru.wikibooks.org/w/api.php"
@@ -16,7 +16,7 @@ MAX_RESPONSE_SIZE = 1_000_000
 HEADINGS = ("h1", "h2", "h3", "h4", "h5", "h6")
 
 
-def parse_wikibooks_response(payload: dict) -> Recipe:
+def parse_wikibooks_response(payload: dict) -> RecipeForShopping:
     """Accept only a single, unambiguous ingredient list."""
     if not isinstance(payload, dict) or not isinstance(payload.get("parse"), dict):
         raise RecipeParseError("Wikibooks page not found or API error")
@@ -71,12 +71,15 @@ def parse_wikibooks_response(payload: dict) -> Recipe:
         servings = portion_values[0]
 
     source_url = f"https://ru.wikibooks.org/w/index.php?oldid={revision}"
-    return Recipe(title.split(":", 1)[1].strip(),
-                  tuple(parse_ingredient(line) for line in lines),
-                  servings, source_url)
+    return RecipeForShopping(
+        title.split(":", 1)[1].strip(),
+        tuple(parse_ingredient(line) for line in lines),
+        servings,
+        source_url,
+    )
 
 
-def import_wikibooks(title: str) -> Recipe:
+def import_wikibooks(title: str) -> RecipeForShopping:
     """Request a recipe title from a fixed Wikimedia API, not an arbitrary URL."""
     if not isinstance(title, str) or not title.strip() or len(title) > 200:
         raise ValueError("Invalid recipe title")

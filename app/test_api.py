@@ -8,7 +8,7 @@ from rest_framework.test import APIClient, APITestCase
 
 from app.domain.ingredients import Ingredient as ProcessingIngredient
 from app.services.recipe_parser import RecipeParseError
-from app.domain.shopping import Recipe as ProcessingRecipe
+from app.domain.shopping import RecipeForShopping as ProcessingRecipe
 
 from .models import (
     Ingredient,
@@ -203,6 +203,32 @@ class RecipeAPITests(APITestCase):
         self.recipe.refresh_from_db()
         self.assertEqual(self.recipe.title, "Пирог")
 
+    def test_owner_can_patch_and_delete_recipe_through_use_cases(self):
+        flour = Ingredient.objects.create(name="мука")
+        line = RecipeIngredient.objects.create(
+            recipe=self.recipe,
+            ingredient=flour,
+            source_name="мука",
+            quantity=200,
+            unit="г",
+        )
+        self.client.force_authenticate(self.owner)
+
+        response = self.client.patch(
+            f"/api/v1/recipes/{self.recipe.pk}/",
+            {"title": "Пирог с мукой"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["title"], "Пирог с мукой")
+        self.assertEqual(response.data["ingredients"][0]["id"], line.pk)
+
+        response = self.client.delete(f"/api/v1/recipes/{self.recipe.pk}/")
+
+        self.assertEqual(response.status_code, 204)
+        self.assertFalse(Recipe.objects.filter(pk=self.recipe.pk).exists())
+
     def test_private_recipe_is_hidden_from_other_users(self):
         draft = Recipe.objects.create(
             owner=self.owner,
@@ -242,7 +268,7 @@ class RecipeAPITests(APITestCase):
 
         self.assertEqual(response.status_code, 405)
 
-    @patch("app.views.import_meal")
+    @patch("app.infrastructure.mealdb_importer.import_meal")
     def test_import_recipe_creates_private_draft(self, import_meal_mock):
         self.client.force_authenticate(self.owner)
         import_meal_mock.return_value = ProcessingRecipe(
@@ -265,7 +291,7 @@ class RecipeAPITests(APITestCase):
         self.assertEqual(Recipe.objects.get(pk=response.data["id"]).owner, self.owner)
         import_meal_mock.assert_called_once_with("123")
 
-    @patch("app.views.import_meal")
+    @patch("app.infrastructure.mealdb_importer.import_meal")
     def test_import_rejects_arbitrary_url(self, import_meal_mock):
         self.client.force_authenticate(self.owner)
 
@@ -278,7 +304,10 @@ class RecipeAPITests(APITestCase):
         self.assertEqual(response.status_code, 400)
         import_meal_mock.assert_not_called()
 
-    @patch("app.views.import_meal", side_effect=RecipeParseError("Could not contact TheMealDB"))
+    @patch(
+        "app.infrastructure.mealdb_importer.import_meal",
+        side_effect=RecipeParseError("Could not contact TheMealDB"),
+    )
     def test_import_maps_provider_failure_to_502(self, import_meal_mock):
         self.client.force_authenticate(self.owner)
 
@@ -346,6 +375,7 @@ class ShoppingListAPITests(APITestCase):
             {"id", "name", "created_at", "items"},
         )
         self.assertEqual(len(response.data["items"]), 1)
+        shopping_list_id = response.data["id"]
         item = response.data["items"][0]
         self.assertEqual(
             set(item),
@@ -360,6 +390,7 @@ class ShoppingListAPITests(APITestCase):
             },
         )
         self.assertEqual(item["name"], "мука")
+        self.assertEqual(item["ingredient_name"], "мука")
         self.assertEqual(item["quantity"], "550.000")
         self.assertFalse(item["is_checked"])
 
@@ -374,6 +405,17 @@ class ShoppingListAPITests(APITestCase):
         self.assertTrue(
             ShoppingListItem.objects.get(pk=item["id"]).is_checked
         )
+
+        response = self.client.get(
+            f"/api/v1/shopping-lists/{shopping_list_id}/"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.data["items"][0]["is_checked"])
+
+        response = self.client.delete(
+            f"/api/v1/shopping-lists/{shopping_list_id}/"
+        )
+        self.assertEqual(response.status_code, 204)
 
     def test_user_cannot_generate_list_from_another_users_private_recipe(self):
         private_recipe = Recipe.objects.create(
@@ -393,6 +435,26 @@ class ShoppingListAPITests(APITestCase):
         )
 
         self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            str(response.data["recipes"][0]["recipe_id"][0]),
+            f'Invalid pk "{private_recipe.pk}" - object does not exist.',
+        )
+
+    def test_non_numeric_recipe_id_keeps_primary_key_validation_error(self):
+        response = self.client.post(
+            "/api/v1/shopping-lists/",
+            {
+                "name": "Список",
+                "recipes": [{"recipe_id": "not-an-id"}],
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            str(response.data["recipes"][0]["recipe_id"][0]),
+            'Invalid pk "not-an-id" - object does not exist.',
+        )
 
     def test_shopping_lists_are_private_to_their_owner(self):
         other_user = get_user_model().objects.create_user(username="other-shopper")

@@ -7,7 +7,7 @@ from app.domain.ingredients import (
     Ingredient, NUMBER, UNITS, VULGAR, clean, normalize_ingredient,
     normalize_name, parse_number,
 )
-from app.domain.shopping import Recipe
+from app.domain.shopping import RecipeForShopping
 
 from .recipe_parser import RecipeParseError
 
@@ -51,7 +51,7 @@ def parse_measure(name: str, measure: str) -> Ingredient:
     return Ingredient(name, note=measure or "Количество не указано")
 
 
-def parse_meal_response(payload: dict, source_url: str = "") -> Recipe:
+def parse_meal_response(payload: dict, source_url: str = "") -> RecipeForShopping:
     """Convert one API response to the existing Recipe model."""
     if not isinstance(payload, dict):
         raise RecipeParseError("Invalid TheMealDB response")
@@ -81,10 +81,10 @@ def parse_meal_response(payload: dict, source_url: str = "") -> Recipe:
         raise RecipeParseError("Recipe has no ingredients")
 
     # The API does not provide a reliable original serving count.
-    return Recipe(title.strip(), tuple(ingredients), None, source_url)
+    return RecipeForShopping(title.strip(), tuple(ingredients), None, source_url)
 
 
-def import_meal(meal_id: str) -> Recipe:
+def import_meal(meal_id: str) -> RecipeForShopping:
     """Download a recipe by ID, not by an arbitrary user-supplied URL."""
     if not isinstance(meal_id, str) or not re.fullmatch(r"[0-9]{1,12}", meal_id):
         raise ValueError("Meal ID must contain only digits (1–12 characters)")

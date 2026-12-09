@@ -4,7 +4,7 @@ import re
 from html.parser import HTMLParser
 
 from app.domain.ingredients import parse_ingredient
-from app.domain.shopping import Recipe
+from app.domain.shopping import RecipeForShopping
 
 
 class RecipeParseError(ValueError):
@@ -68,7 +68,7 @@ def parse_servings(value) -> int | None:
     return None
 
 
-def parse_recipe_html(html: str, source_url: str = "") -> Recipe:
+def parse_recipe_html(html: str, source_url: str = "") -> RecipeForShopping:
     parser = JsonLdParser()
     parser.feed(html)
     parser.close()
@@ -86,7 +86,7 @@ def parse_recipe_html(html: str, source_url: str = "") -> Recipe:
                 continue
             if not all(isinstance(line, str) and line.strip() for line in lines):
                 continue
-            return Recipe(
+            return RecipeForShopping(
                 title.strip(),
                 tuple(parse_ingredient(line) for line in lines),
                 parse_servings(node.get("recipeYield")),

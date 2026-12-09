@@ -4,7 +4,7 @@
 
 ## Контракт для Backend
 
-- `app.services.recipe_parser.parse_recipe_html(html, source_url)` → доменный `Recipe` (название, ингредиенты, исходное число порций, ссылка).
+- `app.services.recipe_parser.parse_recipe_html(html, source_url)` → `RecipeForShopping` (название, ингредиенты, исходное число порций, ссылка).
 - `app.domain.ingredients.parse_ingredient(line)` → доменный `Ingredient` (название, количество, единица, примечание).
 - `app.domain.shopping.scale_ingredients(recipe, servings)` → список ингредиентов для указанного числа порций.
 - `app.domain.shopping.build_shopping_list([(recipe, servings), ...])` → объединённый список покупок.
@@ -13,10 +13,10 @@
 
 ```python
 from app.domain.ingredients import parse_ingredient
-from app.domain.shopping import Recipe, build_shopping_list
+from app.domain.shopping import RecipeForShopping, build_shopping_list
 
-first = Recipe("Блины", (parse_ingredient("200 г муки"),), 2)
-second = Recipe("Пирог", (parse_ingredient("0,3 кг муки"),), 4)
+first = RecipeForShopping("Блины", (parse_ingredient("200 г муки"),), 2)
+second = RecipeForShopping("Пирог", (parse_ingredient("0,3 кг муки"),), 4)
 
 for item in build_shopping_list([(first, 4), (second, 2)]):
     print(item.name, item.amount, item.unit)
@@ -44,7 +44,7 @@ for item in build_shopping_list([(recipe, None)]):
     print(item.name, item.amount, item.unit, item.note)
 ```
 
-`import_meal` выполняет запрос к одному фиксированному адресу API с таймаутом и ограничением размера ответа. `parse_meal_response` отдельно преобразует JSON в доменный `Recipe`; это не Django ORM-модель. Ингредиенты API на английском, перевод не выполняется. Чашки сохраняются как cup, без пересчёта в миллилитры. Сложные количества сохраняются в note. Число порций в API не указано, поэтому импорт использует servings=None и исходные количества до ручного указания порций.
+`import_meal` выполняет запрос к одному фиксированному адресу API с таймаутом и ограничением размера ответа. `parse_meal_response` преобразует JSON в `RecipeForShopping` — DTO для импорта и расчёта, а не Django ORM-модель или агрегат рецепта. Ингредиенты API на английском, перевод не выполняется. Чашки сохраняются как cup, без пересчёта в миллилитры. Сложные количества сохраняются в note. Число порций в API не указано, поэтому импорт использует servings=None и исходные количества до ручного указания порций.
 
 Тесты импорта используют mock вместо реальных HTTP-запросов.
 

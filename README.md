@@ -61,15 +61,17 @@ Django — выбранный веб-фреймворк. Остальные ко
 
 ```mermaid
 flowchart TD
-    UI[Frontend] <--> API[DRF API]
-    API <--> ORM[Django ORM]
-    ORM <--> DB[(PostgreSQL)]
-    API --> Services[Парсеры и адаптеры источников]
-    Services --> Domain[Домен: ингредиенты и расчёт покупок]
-    API --> Domain
+    UI[Frontend] --> API[DRF API]
+    API --> UseCases[Application-сценарии]
+    UseCases --> Domain[Доменная модель и правила]
+    UseCases --> Ports[Порты репозиториев]
+    Repos[Django ORM-репозитории] -. реализуют .-> Ports
+    Repos --> ORM[Django ORM-модели]
+    ORM --> DB[(База данных)]
+    Sources[Адаптеры источников] --> Domain
 ```
 
-Django отвечает за HTTP, аутентификацию и хранение данных. `app/domain/` содержит независимые от Django правила разбора и нормализации ингредиентов, пересчёта порций и построения списка покупок. `app/services/` содержит интеграции с источниками рецептов и использует доменные правила. Выделение сценариев приложения и адаптеров хранения будет следующим этапом перехода к DDD-lite.
+Это целевая схема DDD-lite; переход выполняется поэтапно. Текущее состояние и правила зависимостей описаны в [`docs/architecture.md`](docs/architecture.md).
 
 ## Структура репозитория
 
@@ -84,13 +86,25 @@ recipe-to-cart/
 ├── app/
 │   ├── apps.py
 │   ├── models.py
+│   ├── application/
+│   │   ├── errors.py
+│   │   ├── ports.py
+│   │   └── use_cases.py
 │   ├── domain/
 │   │   ├── ingredients.py
-│   │   └── shopping.py
+│   │   ├── recipes.py
+│   │   ├── shopping.py
+│   │   └── shopping_lists.py
+│   ├── infrastructure/
+│   │   ├── composition.py
+│   │   ├── django_repositories.py
+│   │   └── mealdb_importer.py
 │   ├── serializers.py
 │   ├── views.py
 │   ├── urls.py
 │   ├── test_api.py
+│   ├── test_use_cases.py
+│   ├── test_repositories.py
 │   ├── forms.py
 │   ├── migrations/
 │   └── services/
@@ -98,7 +112,9 @@ recipe-to-cart/
 ├── static/
 ├── tests/
 ├── docs/
-│   └── api.md
+│   ├── architecture.md
+│   ├── api.md
+│   └── recipe-processing.md
 ├── Dockerfile
 ├── compose.yaml
 ├── requirements.txt
@@ -106,7 +122,7 @@ recipe-to-cart/
 ```
 
 Настройки проекта находятся в `config/`, модели — в приложении `app`. Миграции и настройка рабочей базы данных будут добавлены отдельным этапом.
-Доменная логика находится в `app/domain/`; интеграции и парсеры — в `app/services/`.
+Доменная логика находится в `app/domain/`, сценарии — в `app/application/`, Django ORM-адаптеры и внешние интеграции — в `app/infrastructure/` и `app/services/`. DRF views вызывают application-сценарии; архитектурные границы описаны в [`docs/architecture.md`](docs/architecture.md).
 Контракт JSON API описан в [`docs/api.md`](docs/api.md).
 Выбор внешних источников рецептов и схема облачного развертывания — в [`docs/source-and-deployment-plan.md`](docs/source-and-deployment-plan.md).
 
