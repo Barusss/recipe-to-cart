@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+
+{% block title %}Главная — RecipeToCart{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-9">
+        <div class="p-4 p-md-5 bg-white border rounded-4 shadow-sm">
+            <span class="badge text-bg-warning mb-3">Список продуктов без лишней беготни</span>
+            <h1 class="display-5 fw-bold mb-3">Соберите продукты сразу для нескольких блюд</h1>
+            <p class="lead text-secondary mb-4">
+                Выберите рецепты, укажите количество порций — RecipeToCart
+                пересчитает ингредиенты и объединит совпадающие позиции в один
+                удобный список покупок.
+            </p>
+
+            {% if user.is_authenticated %}
+                <p class="mb-4">
+                    Здравствуйте, <strong>{{ user.get_username }}</strong>!
+                    Аккаунт готов к работе: скоро здесь появятся каталог рецептов
+                    и списки покупок.
+                </p>
+                <form method="post" action="{% url 'logout' %}" class="d-inline">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-outline-secondary">Выйти из аккаунта</button>
+                </form>
+            {% else %}
+                <div class="d-flex flex-column flex-sm-row gap-2">
+                    <a class="btn btn-warning btn-lg px-4" href="{% url 'register' %}">Создать аккаунт</a>
+                    <a class="btn btn-outline-secondary btn-lg px-4" href="{% url 'login' %}">Войти</a>
+                </div>
+            {% endif %}
+        </div>
+
+        <div class="row g-3 mt-1">
+            <div class="col-md-4">
+                <div class="card h-100 border-0 shadow-sm">
+                    <div class="card-body">
+                        <h2 class="h5">1. Выберите рецепты</h2>
+                        <p class="text-secondary mb-0">
+                            Добавляйте собственные рецепты или импортируйте их из
+                            поддерживаемых источников.
+                        </p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="card h-100 border-0 shadow-sm">
+                    <div class="card-body">
+                        <h2 class="h5">2. Укажите порции</h2>
+                        <p class="text-secondary mb-0">
+                            Количество ингредиентов автоматически пересчитывается
+                            под нужное число порций.
+                        </p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="card h-100 border-0 shadow-sm">
+                    <div class="card-body">
+                        <h2 class="h5">3. Получите список</h2>
+                        <p class="text-secondary mb-0">
+                            Совпадающие продукты с одинаковыми единицами измерения
+                            объединяются в одну позицию.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
