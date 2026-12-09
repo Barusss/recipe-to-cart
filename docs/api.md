@@ -1,51 +1,51 @@
 # REST API v1
 
-Base path: `/api/v1`. Requests and responses use JSON. Recipe and shopping-list endpoints use Django session authentication; there are no bearer tokens.
+Базовый путь: `/api/v1`. Запросы и ответы используют JSON. Эндпоинты рецептов и списков покупок используют сессионную аутентификацию Django; Bearer-токены не используются.
 
-## Session and CSRF
+## Сессия и CSRF-защита
 
-1. Call `GET /api/v1/auth/csrf/` and keep the `csrftoken` cookie and returned `csrfToken`.
-2. Send the cookie and `X-CSRFToken: <csrfToken>` on every `POST`, `PUT`, `PATCH`, and `DELETE`.
-3. Registration and login set the `sessionid` cookie. Send it with subsequent requests.
+1. Выполните запрос `GET /api/v1/auth/csrf/` и сохраните cookie `csrftoken` и возвращённое значение `csrfToken`.
+2. Передавайте cookie и заголовок `X-CSRFToken: <csrfToken>` в каждом запросе `POST`, `PUT`, `PATCH` и `DELETE`.
+3. При регистрации и входе устанавливается cookie `sessionid`. Передавайте её в последующих запросах.
 
-## Authentication
+## Аутентификация
 
-| Method | Path | Access | Result |
+| Метод | Путь | Доступ | Результат |
 | --- | --- | --- | --- |
-| GET | `/auth/csrf/` | Public | CSRF token and cookie |
-| POST | `/auth/register/` | Public | Creates an account and starts a session (`201`) |
-| POST | `/auth/login/` | Public | Starts a session (`200`) |
-| POST | `/auth/logout/` | Authenticated | Ends the session (`204`) |
-| GET | `/auth/me/` | Authenticated | Current user |
+| GET | `/auth/csrf/` | Общедоступный | CSRF-токен и cookie |
+| POST | `/auth/register/` | Общедоступный | Создаёт учётную запись и начинает сессию (`201`) |
+| POST | `/auth/login/` | Общедоступный | Начинает сессию (`200`) |
+| POST | `/auth/logout/` | Аутентифицированные пользователи | Завершает сессию (`204`) |
+| GET | `/auth/me/` | Аутентифицированные пользователи | Текущий пользователь |
 
-Register and login request:
+Запрос для регистрации и входа:
 
 ```json
 {"username": "cook", "password": "a-long-password"}
 ```
 
-User response:
+Ответ с данными пользователя:
 
 ```json
 {"id": 12, "username": "cook"}
 ```
 
-Invalid credentials or input return `400`; unauthenticated access to a protected endpoint returns `403` with session authentication.
+При неверных учётных данных или некорректных входных данных возвращается `400`; при обращении неаутентифицированного пользователя к защищённому эндпоинту с сессионной аутентификацией возвращается `403`.
 
-## Recipes
+## Рецепты
 
-| Method | Path | Access |
+| Метод | Путь | Доступ |
 | --- | --- | --- |
-| GET | `/recipes/` | Public recipes; authenticated users also see their own drafts |
-| POST | `/recipes/` | Authenticated |
-| POST | `/recipes/import/` | Authenticated; imports by TheMealDB ID |
-| GET | `/recipes/{id}/` | Published recipes or the owner's recipes |
-| PATCH | `/recipes/{id}/` | Owner only |
-| DELETE | `/recipes/{id}/` | Owner only (`204`) |
+| GET | `/recipes/` | Опубликованные рецепты; аутентифицированные пользователи также видят собственные черновики |
+| POST | `/recipes/` | Аутентифицированные пользователи |
+| POST | `/recipes/import/` | Аутентифицированные пользователи; импорт по идентификатору TheMealDB |
+| GET | `/recipes/{id}/` | Опубликованные рецепты или собственные рецепты пользователя |
+| PATCH | `/recipes/{id}/` | Только владелец |
+| DELETE | `/recipes/{id}/` | Только владелец (`204`) |
 
-`GET /recipes/?q=pancake` searches title and description. The response is an array; pagination is not currently enabled.
+Запрос `GET /recipes/?q=pancake` выполняет поиск по названию и описанию. Ответ представляет собой массив; постраничная выдача пока не включена.
 
-Create/update request:
+Запрос на создание или обновление:
 
 ```json
 {
@@ -62,29 +62,29 @@ Create/update request:
 }
 ```
 
-`title` and `servings` are required on create. `servings` must be a positive integer or `null` when unknown; `instructions` may be empty. Imported recipes have unknown `servings` (`null`). `ingredients` may be omitted. Each ingredient needs a `name`; `quantity` is a positive decimal string or `null` for an unknown amount. `unit` and `note` are optional. The response includes `id`, `owner`, timestamps and `ingredient_name` for each ingredient. On update, omitting `ingredients` leaves them unchanged; including it replaces the recipe's ingredient rows.
+Поля `title` и `servings` обязательны при создании. Поле `servings` должно содержать положительное целое число или `null`, если число порций неизвестно; поле `instructions` может быть пустым. У импортированных рецептов число порций неизвестно (`servings` равно `null`). Поле `ingredients` можно не передавать. Для каждого ингредиента необходимо указать `name`; поле `quantity` содержит положительное десятичное число в виде строки или `null`, если количество неизвестно. Поля `unit` и `note` необязательны. Ответ содержит `id`, `owner`, временные метки и поле `ingredient_name` для каждого ингредиента. При обновлении отсутствие поля `ingredients` оставляет ингредиенты без изменений; передача этого поля заменяет записи ингредиентов рецепта.
 
-Import a recipe by its TheMealDB ID (arbitrary URLs are not accepted):
+Импорт рецепта по идентификатору TheMealDB (произвольные URL не принимаются):
 
 ```json
 {"meal_id": "52772"}
 ```
 
-The imported recipe is saved as a private draft. A missing source recipe returns `404`; provider or parsing failures return `502`.
+Импортированный рецепт сохраняется как неопубликованный черновик. Если рецепт отсутствует в источнике, возвращается `404`; при ошибках внешнего источника или парсинга возвращается `502`.
 
-Private recipes owned by another user are returned as `404`.
+При запросе неопубликованного рецепта другого пользователя возвращается `404`.
 
-## Shopping lists
+## Списки покупок
 
-| Method | Path | Access |
+| Метод | Путь | Доступ |
 | --- | --- | --- |
-| GET | `/shopping-lists/` | Authenticated; own lists only |
-| POST | `/shopping-lists/` | Authenticated |
-| GET | `/shopping-lists/{id}/` | Owner only |
-| DELETE | `/shopping-lists/{id}/` | Owner only (`204`) |
-| PATCH | `/shopping-lists/{id}/items/{item_id}/` | Owner only; checks/unchecks an item |
+| GET | `/shopping-lists/` | Аутентифицированные пользователи; только собственные списки |
+| POST | `/shopping-lists/` | Аутентифицированные пользователи |
+| GET | `/shopping-lists/{id}/` | Только владелец |
+| DELETE | `/shopping-lists/{id}/` | Только владелец (`204`) |
+| PATCH | `/shopping-lists/{id}/items/{item_id}/` | Только владелец; устанавливает или снимает отметку о покупке |
 
-Create a list from recipes:
+Создание списка на основе рецептов:
 
 ```json
 {
@@ -96,22 +96,22 @@ Create a list from recipes:
 }
 ```
 
-`recipes` must contain at least one visible recipe. `servings` is optional; when omitted or `null`, the recipe's original quantities are used. The response contains a saved snapshot of the calculated items. Only matching normalized product names with the same unit are combined. Unknown quantities and notes are retained separately. Calculated quantities are stored to three decimal places, rounded half-up; values below the supported precision or outside the model's range return `400`.
+Поле `recipes` должно содержать хотя бы один доступный пользователю рецепт. Поле `servings` необязательно; если оно отсутствует или равно `null`, используются исходные количества ингредиентов рецепта. Ответ содержит сохранённый результат расчёта позиций списка. Объединяются только продукты с совпадающими нормализованными названиями и одинаковыми единицами измерения. Позиции с неизвестными количествами и примечаниями сохраняются отдельно. Рассчитанные количества сохраняются с точностью до трёх знаков после запятой с округлением по правилу half-up (половина округляется от нуля); при значениях меньше поддерживаемой точности или за пределами диапазона модели возвращается `400`.
 
-Check or uncheck an item:
+Установка или снятие отметки о покупке:
 
 ```json
 {"is_checked": true}
 ```
 
-The list item response contains `id`, `name`, `ingredient_name`, `quantity`, `unit`, `note`, and `is_checked`. Quantity is serialized as a decimal string or `null`.
+Ответ с данными позиции списка содержит `id`, `name`, `ingredient_name`, `quantity`, `unit`, `note` и `is_checked`. Количество сериализуется в виде строки с десятичным числом или `null`.
 
-## Errors
+## Ошибки
 
-Validation errors return `400` with field names and messages, for example:
+При ошибках валидации возвращается `400` с названиями полей и сообщениями, например:
 
 ```json
 {"servings": ["Ensure this value is greater than or equal to 1."]}
 ```
 
-Missing resources and resources not visible to the caller return `404`. Requests without an authenticated session to protected endpoints return `403`.
+Отсутствующие ресурсы и ресурсы, недоступные пользователю, возвращают `404`. При запросах к защищённым эндпоинтам без аутентифицированной сессии возвращается `403`.
