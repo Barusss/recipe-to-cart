@@ -3,12 +3,13 @@ import json
 import re
 from urllib.request import urlopen
 
-from .ingredients import (
+from app.domain.ingredients import (
     Ingredient, NUMBER, UNITS, VULGAR, clean, normalize_ingredient,
     normalize_name, parse_number,
 )
+from app.domain.shopping import Recipe
+
 from .recipe_parser import RecipeParseError
-from .shopping import Recipe
 
 
 API_URL = "https://www.themealdb.com/api/json/v1/1/lookup.php?i="

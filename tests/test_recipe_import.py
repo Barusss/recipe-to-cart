@@ -3,10 +3,10 @@ import unittest
 from fractions import Fraction
 from unittest.mock import patch
 
-from app.services.ingredients import Ingredient
+from app.domain.ingredients import Ingredient
 from app.services.mealdb import API_URL, import_meal, parse_measure, parse_meal_response
 from app.services.recipe_parser import RecipeParseError
-from app.services.shopping import build_shopping_list
+from app.domain.shopping import build_shopping_list
 
 
 class MealDBTests(unittest.TestCase):

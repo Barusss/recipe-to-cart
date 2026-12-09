@@ -1,19 +1,19 @@
 # Парсинг и обработка данных — этапы 1 и 2
 
-Модули не зависят от веб-фреймворка и базы данных. Python 3.10+; основные алгоритмы используют стандартную библиотеку, экспериментальный HTML-адаптер Викиучебника использует BeautifulSoup4.
+Доменная обработка в `app/domain/` не зависит от веб-фреймворка и базы данных. Python 3.10+; основные алгоритмы используют стандартную библиотеку, HTML-адаптеры в `app/services/` используют BeautifulSoup4 при необходимости.
 
 ## Контракт для Backend
 
-- `parse_recipe_html(html, source_url)` → `Recipe` (название, ингредиенты, исходное число порций, ссылка).
-- `parse_ingredient(line)` → `Ingredient` (название, количество, единица, примечание).
-- `scale_ingredients(recipe, servings)` → список ингредиентов для указанного числа порций.
-- `build_shopping_list([(recipe, servings), ...])` → объединенный список покупок.
+- `app.services.recipe_parser.parse_recipe_html(html, source_url)` → доменный `Recipe` (название, ингредиенты, исходное число порций, ссылка).
+- `app.domain.ingredients.parse_ingredient(line)` → доменный `Ingredient` (название, количество, единица, примечание).
+- `app.domain.shopping.scale_ingredients(recipe, servings)` → список ингредиентов для указанного числа порций.
+- `app.domain.shopping.build_shopping_list([(recipe, servings), ...])` → объединённый список покупок.
 
 Количество хранится как Fraction: при передаче через HTTP/API его нужно явно сериализовать (например, в строку). None означает неизвестное количество. Если число порций неизвестно, можно выбрать исходные количества (servings=None), но пересчет запрещен.
 
 ```python
-from app.services.ingredients import parse_ingredient
-from app.services.shopping import Recipe, build_shopping_list
+from app.domain.ingredients import parse_ingredient
+from app.domain.shopping import Recipe, build_shopping_list
 
 first = Recipe("Блины", (parse_ingredient("200 г муки"),), 2)
 second = Recipe("Пирог", (parse_ingredient("0,3 кг муки"),), 4)
@@ -35,7 +35,7 @@ HTML-парсер извлекает Recipe из JSON-LD, включая @graph 
 
 ```python
 from app.services.mealdb import import_meal
-from app.services.shopping import build_shopping_list
+from app.domain.shopping import build_shopping_list
 
 recipe = import_meal("52772")
 print(recipe.title)
@@ -44,7 +44,7 @@ for item in build_shopping_list([(recipe, None)]):
     print(item.name, item.amount, item.unit, item.note)
 ```
 
-`import_meal` выполняет запрос к одному фиксированному адресу API с таймаутом и ограничением размера ответа. `parse_meal_response` отдельно преобразует JSON в существующую модель Recipe. Ингредиенты API на английском, перевод не выполняется. Чашки сохраняются как cup, без пересчета в миллилитры. Сложные количества сохраняются в note. Число порций в API не указано, поэтому импорт использует servings=None и исходные количества до ручного указания порций.
+`import_meal` выполняет запрос к одному фиксированному адресу API с таймаутом и ограничением размера ответа. `parse_meal_response` отдельно преобразует JSON в доменный `Recipe`; это не Django ORM-модель. Ингредиенты API на английском, перевод не выполняется. Чашки сохраняются как cup, без пересчёта в миллилитры. Сложные количества сохраняются в note. Число порций в API не указано, поэтому импорт использует servings=None и исходные количества до ручного указания порций.
 
 Тесты импорта используют mock вместо реальных HTTP-запросов.
 

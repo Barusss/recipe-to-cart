@@ -5,7 +5,7 @@
 ## Сессия и CSRF-защита
 
 1. Выполните запрос `GET /api/v1/auth/csrf/` и сохраните cookie `csrftoken` и возвращённое значение `csrfToken`.
-2. Передавайте cookie и заголовок `X-CSRFToken: <csrfToken>` в каждом запросе `POST`, `PUT`, `PATCH` и `DELETE`.
+2. Передавайте cookie и заголовок `X-CSRFToken: <csrfToken>` в каждом запросе `POST`, `PATCH` и `DELETE`.
 3. При регистрации и входе устанавливается cookie `sessionid`. Передавайте её в последующих запросах.
 
 ## Аутентификация

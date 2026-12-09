@@ -1,7 +1,7 @@
 """Opt-in live smoke test for the official recipe APIs."""
 from app.services.mealdb import import_meal
 from app.services.recipe_parser import RecipeParseError
-from app.services.shopping import build_shopping_list
+from app.domain.shopping import build_shopping_list
 from app.services.wikibooks import import_wikibooks
 
 

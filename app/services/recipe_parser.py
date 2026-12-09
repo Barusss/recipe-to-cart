@@ -3,8 +3,8 @@ import json
 import re
 from html.parser import HTMLParser
 
-from .ingredients import parse_ingredient
-from .shopping import Recipe
+from app.domain.ingredients import parse_ingredient
+from app.domain.shopping import Recipe
 
 
 class RecipeParseError(ValueError):

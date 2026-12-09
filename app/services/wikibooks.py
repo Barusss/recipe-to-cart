@@ -5,9 +5,9 @@ from urllib.request import Request, urlopen
 
 from bs4 import BeautifulSoup
 
-from .ingredients import clean, parse_ingredient
+from app.domain.ingredients import clean, parse_ingredient
 from .recipe_parser import RecipeParseError, parse_servings
-from .shopping import Recipe
+from app.domain.shopping import Recipe
 
 
 API_URL = "https://ru.wikibooks.org/w/api.php"

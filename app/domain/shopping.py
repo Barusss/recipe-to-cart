@@ -1,4 +1,4 @@
-"""Calculate quantities for selected recipes and combine shopping items."""
+"""Domain rules for scaling recipes and combining shopping items."""
 from collections.abc import Iterable
 from dataclasses import dataclass
 from fractions import Fraction

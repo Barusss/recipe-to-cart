@@ -14,12 +14,12 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from app.services.ingredients import Ingredient as ProcessingIngredient
+from app.domain.ingredients import Ingredient as ProcessingIngredient
 from app.services.mealdb import import_meal
 from app.services.recipe_parser import RecipeParseError
-from app.services.ingredients import parse_ingredient
-from app.services.shopping import Recipe as ProcessingRecipe
-from app.services.shopping import build_shopping_list
+from app.domain.ingredients import parse_ingredient
+from app.domain.shopping import Recipe as ProcessingRecipe
+from app.domain.shopping import build_shopping_list
 
 from .models import (
     Ingredient,

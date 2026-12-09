@@ -2,18 +2,45 @@ from fractions import Fraction
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.test import SimpleTestCase
+from django.urls import reverse
 from rest_framework.test import APIClient, APITestCase
 
-from app.services.ingredients import Ingredient as ProcessingIngredient
+from app.domain.ingredients import Ingredient as ProcessingIngredient
 from app.services.recipe_parser import RecipeParseError
-from app.services.shopping import Recipe as ProcessingRecipe
+from app.domain.shopping import Recipe as ProcessingRecipe
 
 from .models import (
     Ingredient,
     Recipe,
     RecipeIngredient,
+    ShoppingList,
     ShoppingListItem,
 )
+
+
+class APIURLContractTests(SimpleTestCase):
+    def test_public_route_names_and_paths(self):
+        routes = {
+            "api-csrf": ("/api/v1/auth/csrf/", None),
+            "api-register": ("/api/v1/auth/register/", None),
+            "api-login": ("/api/v1/auth/login/", None),
+            "api-logout": ("/api/v1/auth/logout/", None),
+            "api-me": ("/api/v1/auth/me/", None),
+            "recipe-list": ("/api/v1/recipes/", None),
+            "recipe-import": ("/api/v1/recipes/import/", None),
+            "recipe-detail": ("/api/v1/recipes/42/", [42]),
+            "shopping-list-list": ("/api/v1/shopping-lists/", None),
+            "shopping-list-detail": ("/api/v1/shopping-lists/42/", [42]),
+            "shopping-list-item": (
+                "/api/v1/shopping-lists/42/items/7/",
+                [42, 7],
+            ),
+        }
+
+        for route_name, (expected_path, args) in routes.items():
+            with self.subTest(route=route_name):
+                self.assertEqual(reverse(route_name, args=args), expected_path)
 
 
 class AuthAPITests(APITestCase):
@@ -33,9 +60,11 @@ class AuthAPITests(APITestCase):
         )
 
         self.assertEqual(response.status_code, 201)
+        self.assertEqual(set(response.data), {"id", "username"})
         self.assertEqual(response.data["username"], "new-cook")
         response = self.client.get("/api/v1/auth/me/")
         self.assertEqual(response.status_code, 200)
+        self.assertEqual(set(response.data), {"id", "username"})
         self.assertEqual(response.data["username"], "new-cook")
 
     def test_auth_writes_enforce_csrf(self):
@@ -132,8 +161,29 @@ class RecipeAPITests(APITestCase):
         )
 
         self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(
+            set(response.data),
+            {
+                "id",
+                "owner",
+                "title",
+                "description",
+                "instructions",
+                "servings",
+                "source_url",
+                "is_published",
+                "ingredients",
+                "created_at",
+                "updated_at",
+            },
+        )
         self.assertEqual(response.data["owner"], "owner")
         self.assertEqual(len(response.data["ingredients"]), 2)
+        self.assertEqual(
+            set(response.data["ingredients"][0]),
+            {"id", "name", "ingredient_name", "quantity", "unit", "note"},
+        )
+        self.assertEqual(response.data["ingredients"][0]["quantity"], "200.000")
         self.assertEqual(
             RecipeIngredient.objects.filter(recipe_id=response.data["id"]).count(),
             2,
@@ -152,6 +202,45 @@ class RecipeAPITests(APITestCase):
         self.assertEqual(response.status_code, 403)
         self.recipe.refresh_from_db()
         self.assertEqual(self.recipe.title, "Пирог")
+
+    def test_private_recipe_is_hidden_from_other_users(self):
+        draft = Recipe.objects.create(
+            owner=self.owner,
+            title="Черновик",
+            instructions="",
+            servings=2,
+        )
+        self.client.force_authenticate(self.other_user)
+
+        response = self.client.get(f"/api/v1/recipes/{draft.pk}/")
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_search_contract_uses_title_and_description(self):
+        matching = Recipe.objects.create(
+            owner=self.owner,
+            title="Тарт",
+            description="С ежевикой",
+            instructions="",
+            servings=4,
+            is_published=True,
+        )
+
+        response = self.client.get("/api/v1/recipes/?q=ежевикой")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([item["id"] for item in response.data], [matching.pk])
+
+    def test_put_is_not_supported_for_recipe_updates(self):
+        self.client.force_authenticate(self.owner)
+
+        response = self.client.put(
+            f"/api/v1/recipes/{self.recipe.pk}/",
+            {"title": "Изменено"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 405)
 
     @patch("app.views.import_meal")
     def test_import_recipe_creates_private_draft(self, import_meal_mock):
@@ -252,8 +341,24 @@ class ShoppingListAPITests(APITestCase):
         )
 
         self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(
+            set(response.data),
+            {"id", "name", "created_at", "items"},
+        )
         self.assertEqual(len(response.data["items"]), 1)
         item = response.data["items"][0]
+        self.assertEqual(
+            set(item),
+            {
+                "id",
+                "name",
+                "ingredient_name",
+                "quantity",
+                "unit",
+                "note",
+                "is_checked",
+            },
+        )
         self.assertEqual(item["name"], "мука")
         self.assertEqual(item["quantity"], "550.000")
         self.assertFalse(item["is_checked"])
@@ -288,3 +393,19 @@ class ShoppingListAPITests(APITestCase):
         )
 
         self.assertEqual(response.status_code, 400)
+
+    def test_shopping_lists_are_private_to_their_owner(self):
+        other_user = get_user_model().objects.create_user(username="other-shopper")
+        private_list = ShoppingList.objects.create(
+            owner=other_user,
+            name="Чужой список",
+        )
+
+        response = self.client.get("/api/v1/shopping-lists/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data, [])
+
+        response = self.client.get(
+            f"/api/v1/shopping-lists/{private_list.pk}/"
+        )
+        self.assertEqual(response.status_code, 404)

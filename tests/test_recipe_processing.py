@@ -2,9 +2,9 @@ import json
 import unittest
 from fractions import Fraction
 
-from app.services.ingredients import Ingredient, parse_ingredient
+from app.domain.ingredients import Ingredient, parse_ingredient
 from app.services.recipe_parser import RecipeParseError, parse_recipe_html
-from app.services.shopping import Recipe, build_shopping_list, scale_ingredients
+from app.domain.shopping import Recipe, build_shopping_list, scale_ingredients
 
 
 class IngredientTests(unittest.TestCase):

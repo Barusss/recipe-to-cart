@@ -1,4 +1,4 @@
-"""Parse ingredient lines and normalize units without guessing conversions."""
+"""Ingredient types, parsing, and normalization rules."""
 import re
 from dataclasses import dataclass
 from fractions import Fraction
@@ -92,7 +92,7 @@ def parse_number(value: str) -> Fraction:
 
 
 def parse_ingredient(line: str) -> Ingredient:
-    """Unrecognized quantities are kept as text, never invented."""
+    """Keep unrecognized quantities as text; never invent an amount."""
     text = clean(line)
     if not text:
         raise ValueError("Ingredient line is empty")
