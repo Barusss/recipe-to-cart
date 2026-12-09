@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+
+{% block title %}Вход — RecipeToCart{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-12 col-md-8 col-lg-6 col-xl-5">
+        <div class="card auth-card mx-auto border-0 shadow-sm">
+            <div class="card-body">
+                <h1 class="h3 mb-2">Вход в аккаунт</h1>
+                <p class="text-secondary mb-4">
+                    Войдите, чтобы работать со своими рецептами и списками покупок.
+                </p>
+
+                {% for error in form.non_field_errors %}
+                    <div class="alert alert-danger py-2" role="alert">{{ error }}</div>
+                {% endfor %}
+
+                <form method="post" action="{% url 'login' %}" novalidate>
+                    {% csrf_token %}
+                    {% if next %}
+                        <input type="hidden" name="{{ redirect_field_name }}" value="{{ next }}">
+                    {% endif %}
+
+                    {% for field in form %}
+                        {% include "partials/form_field.html" with field=field %}
+                    {% endfor %}
+
+                    <button type="submit" class="btn btn-warning w-100 py-2 mt-2">
+                        Войти
+                    </button>
+                </form>
+
+                <p class="text-center text-secondary mt-4 mb-0">
+                    Нет аккаунта?
+                    <a href="{% url 'register' %}">Зарегистрироваться</a>
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
