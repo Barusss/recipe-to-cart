@@ -79,6 +79,31 @@ class RecipeParserTests(unittest.TestCase):
         self.assertEqual(len(recipe.ingredients), 2)
         self.assertEqual(recipe.source_url, "https://example.org/pancakes")
 
+    def test_duplicate_recipe_nodes_are_allowed(self):
+        recipe = {"@type": "Recipe", "name": "Суп",
+                  "recipeIngredient": ["1 л воды"], "recipeYield": [4, "4 порции"]}
+        html = ('<script type="application/ld+json">'
+                + json.dumps([recipe, recipe]) + '</script>')
+        self.assertEqual(parse_recipe_html(html).servings, 4)
+
+    def test_different_recipe_nodes_are_rejected(self):
+        recipe = {"@type": "Recipe", "name": "Суп",
+                  "recipeIngredient": ["1 л воды"]}
+        alternative = dict(recipe, recipeIngredient=["2 л воды"])
+        html = ('<script type="application/ld+json">'
+                + json.dumps([recipe, alternative]) + '</script>')
+        with self.assertRaisesRegex(RecipeParseError, "Multiple different"):
+            parse_recipe_html(html)
+
+    def test_conflicting_portion_values_are_unknown(self):
+        for values in ([4, 6], ["4 порции", "1 loaf"], [4, "4-6 portions"]):
+            with self.subTest(values=values):
+                recipe = {"@type": "Recipe", "name": "Суп",
+                          "recipeIngredient": ["1 л воды"], "recipeYield": values}
+                html = ('<script type="application/ld+json">'
+                        + json.dumps(recipe) + '</script>')
+                self.assertIsNone(parse_recipe_html(html).servings)
+
     def test_missing_recipe(self):
         with self.assertRaises(RecipeParseError):
             parse_recipe_html("<html>Нет рецепта</html>")

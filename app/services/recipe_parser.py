@@ -52,10 +52,11 @@ def recipe_nodes(value):
 
 def parse_servings(value) -> int | None:
     if isinstance(value, list):
-        for entry in value:
-            result = parse_servings(entry)
-            if result is not None:
-                return result
+        values = [parse_servings(entry) for entry in value]
+        if values and values[0] is not None and all(
+            entry == values[0] for entry in values
+        ):
+            return values[0]
         return None
     if isinstance(value, bool):
         return None
@@ -72,6 +73,7 @@ def parse_recipe_html(html: str, source_url: str = "") -> RecipeForShopping:
     parser = JsonLdParser()
     parser.feed(html)
     parser.close()
+    recipes = []
     for script in parser.scripts:
         try:
             data = json.loads(script)
@@ -86,10 +88,16 @@ def parse_recipe_html(html: str, source_url: str = "") -> RecipeForShopping:
                 continue
             if not all(isinstance(line, str) and line.strip() for line in lines):
                 continue
-            return RecipeForShopping(
+            recipe = RecipeForShopping(
                 title.strip(),
                 tuple(parse_ingredient(line) for line in lines),
                 parse_servings(node.get("recipeYield")),
                 source_url,
             )
+            if recipe not in recipes:
+                recipes.append(recipe)
+            if len(recipes) > 1:
+                raise RecipeParseError("Multiple different recipes in JSON-LD")
+    if recipes:
+        return recipes[0]
     raise RecipeParseError("No complete Recipe JSON-LD found")
