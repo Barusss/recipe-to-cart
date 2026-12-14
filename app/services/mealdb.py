@@ -1,6 +1,8 @@
 """Import recipes from the official TheMealDB API."""
 import json
 import re
+from dataclasses import dataclass
+from urllib.parse import urlencode
 from urllib.request import urlopen
 
 from app.domain.ingredients import (
@@ -13,6 +15,7 @@ from .recipe_parser import RecipeParseError
 
 
 API_URL = "https://www.themealdb.com/api/json/v1/1/lookup.php?i="
+SEARCH_URL = "https://www.themealdb.com/api/json/v1/1/search.php"
 MAX_RESPONSE_SIZE = 1_000_000
 
 ENGLISH_UNITS = {
@@ -84,12 +87,13 @@ def parse_meal_response(payload: dict, source_url: str = "") -> RecipeForShoppin
     return RecipeForShopping(title.strip(), tuple(ingredients), None, source_url)
 
 
-def import_meal(meal_id: str) -> RecipeForShopping:
-    """Download a recipe by ID, not by an arbitrary user-supplied URL."""
-    if not isinstance(meal_id, str) or not re.fullmatch(r"[0-9]{1,12}", meal_id):
-        raise ValueError("Meal ID must contain only digits (1–12 characters)")
+@dataclass(frozen=True)
+class MealSummary:
+    meal_id: str
+    title: str
 
-    url = API_URL + meal_id
+
+def _request_json(url: str) -> dict:
     try:
         with urlopen(url, timeout=10) as response:
             raw = response.read(MAX_RESPONSE_SIZE + 1)
@@ -100,5 +104,50 @@ def import_meal(meal_id: str) -> RecipeForShopping:
         raise RecipeParseError("Could not contact TheMealDB") from error
     except (json.JSONDecodeError, UnicodeDecodeError) as error:
         raise RecipeParseError("Invalid TheMealDB JSON") from error
+    if not isinstance(payload, dict):
+        raise RecipeParseError("Invalid TheMealDB response")
+    return payload
 
-    return parse_meal_response(payload, url)
+
+def search_meals(query: str) -> list[MealSummary]:
+    """Find meals by name without importing or saving them."""
+    if not isinstance(query, str) or not 1 <= len(query.strip()) <= 100:
+        raise ValueError("Search query must contain 1–100 characters")
+
+    url = SEARCH_URL + "?" + urlencode({"s": query.strip()})
+    payload = _request_json(url)
+    if "meals" not in payload:
+        raise RecipeParseError("Invalid TheMealDB search response")
+    meals = payload["meals"]
+    if meals is None:
+        return []
+    if not isinstance(meals, list):
+        raise RecipeParseError("Invalid TheMealDB search response")
+
+    results = []
+    seen = set()
+    for meal in meals:
+        if not isinstance(meal, dict):
+            raise RecipeParseError("Invalid TheMealDB search result")
+        meal_id = meal.get("idMeal")
+        title = meal.get("strMeal")
+        if (
+            not isinstance(meal_id, str)
+            or not re.fullmatch(r"[0-9]{1,12}", meal_id)
+            or not isinstance(title, str)
+            or not title.strip()
+        ):
+            raise RecipeParseError("Invalid TheMealDB search result")
+        if meal_id not in seen:
+            results.append(MealSummary(meal_id, title.strip()))
+            seen.add(meal_id)
+    return results
+
+
+def import_meal(meal_id: str) -> RecipeForShopping:
+    """Download a recipe by ID, not by an arbitrary user-supplied URL."""
+    if not isinstance(meal_id, str) or not re.fullmatch(r"[0-9]{1,12}", meal_id):
+        raise ValueError("Meal ID must contain only digits (1–12 characters)")
+
+    url = API_URL + meal_id
+    return parse_meal_response(_request_json(url), url)
