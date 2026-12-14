@@ -118,8 +118,37 @@ class MealDBTests(unittest.TestCase):
             import_meal("123")
 
     def test_recipe_not_found(self):
-        with self.assertRaises(RecipeParseError):
-            parse_meal_response({"meals": None})
+        for meals in (None, []):
+            with self.subTest(meals=meals):
+                with self.assertRaisesRegex(RecipeParseError, "^Recipe not found$"):
+                    parse_meal_response({"meals": meals})
+
+    def test_malformed_lookup_is_not_reported_as_not_found(self):
+        for payload in ({}, {"meals": {}}, {"meals": False},
+                        {"meals": self.payload["meals"] * 2}):
+            with self.subTest(payload=payload):
+                with self.assertRaises(RecipeParseError) as error:
+                    parse_meal_response(payload)
+                self.assertNotEqual(str(error.exception), "Recipe not found")
+
+    def test_reject_invalid_ingredient_fields(self):
+        for name, measure in ((0, ""), ("Flour", False), ("", "10 g"),
+                              ("---", "2 g"), ([], "10 g")):
+            with self.subTest(name=name, measure=measure):
+                meal = {"strMeal": "Test", "strIngredient1": "Eggs",
+                        "strMeasure1": "2", "strIngredient2": name,
+                        "strMeasure2": measure}
+                with self.assertRaises(RecipeParseError):
+                    parse_meal_response({"meals": [meal]})
+
+    def test_null_and_empty_optional_fields_are_allowed(self):
+        meal = {"strMeal": "Test", "strIngredient1": "Salt",
+                "strMeasure1": None, "strIngredient2": None,
+                "strMeasure2": ""}
+        recipe = parse_meal_response({"meals": [meal]})
+        self.assertEqual(recipe.ingredients, (
+            Ingredient("salt", note="Количество не указано"),
+        ))
 
 
 if __name__ == "__main__":

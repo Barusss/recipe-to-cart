@@ -59,9 +59,13 @@ def parse_meal_response(payload: dict, source_url: str = "") -> RecipeForShoppin
     if not isinstance(payload, dict):
         raise RecipeParseError("Invalid TheMealDB response")
 
-    meals = payload.get("meals")
-    if not isinstance(meals, list) or not meals:
+    if "meals" not in payload:
+        raise RecipeParseError("Invalid TheMealDB response")
+    meals = payload["meals"]
+    if meals is None or meals == []:
         raise RecipeParseError("Recipe not found")
+    if not isinstance(meals, list) or len(meals) != 1:
+        raise RecipeParseError("Expected a single TheMealDB recipe")
 
     meal = meals[0]
     if not isinstance(meal, dict):
@@ -73,12 +77,20 @@ def parse_meal_response(payload: dict, source_url: str = "") -> RecipeForShoppin
 
     ingredients = []
     for index in range(1, 21):
-        name = meal.get(f"strIngredient{index}") or ""
-        measure = meal.get(f"strMeasure{index}") or ""
+        name = meal.get(f"strIngredient{index}")
+        measure = meal.get(f"strMeasure{index}")
+        if name is None:
+            name = ""
+        if measure is None:
+            measure = ""
         if not isinstance(name, str) or not isinstance(measure, str):
             raise RecipeParseError("Invalid ingredient")
         if name.strip():
+            if not normalize_name(name):
+                raise RecipeParseError("Ingredient name is missing")
             ingredients.append(parse_measure(name, measure.strip()))
+        elif measure.strip():
+            raise RecipeParseError("Quantity without ingredient name")
 
     if not ingredients:
         raise RecipeParseError("Recipe has no ingredients")
