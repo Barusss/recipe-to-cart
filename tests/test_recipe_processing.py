@@ -28,6 +28,27 @@ class IngredientTests(unittest.TestCase):
         self.assertEqual(parse_ingredient("2 яйца"),
                          Ingredient("яйцо", Fraction(2), "шт"))
 
+    def test_name_aliases_and_explicit_separators(self):
+        cases = (
+            ("Помидоры:3", Ingredient("помидор", Fraction(3), "шт")),
+            ("2 томата", Ingredient("помидор", Fraction(2), "шт")),
+            ("Огурцы—2", Ingredient("огурец", Fraction(2), "шт")),
+            ("Морковь – 200 г", Ingredient("морковь", Fraction(200), "г")),
+            ("Чеснок:2 зубчика", Ingredient("чеснок", Fraction(2), "зубчик")),
+            ("Соль:250 миллиграммов", Ingredient("соль", Fraction(1, 4), "г")),
+            ("1 миллилитр воды", Ingredient("вода", Fraction(1), "мл")),
+        )
+        for line, expected in cases:
+            with self.subTest(line=line):
+                self.assertEqual(parse_ingredient(line), expected)
+
+    def test_do_not_guess_ambiguous_suffix_amount(self):
+        for line in ("мука: 2", "мука: -200 г", "томатная паста: 2",
+                     "помидоры: 2–3", "чеснок: 2"):
+            with self.subTest(line=line):
+                self.assertIsNone(parse_ingredient(line).amount)
+                self.assertEqual(parse_ingredient(line).note, line)
+
     def test_unknown_not_lost(self):
         for line in ("соль по вкусу", "2–3 помидора", "1/0 г соли",
                      "2 стакана муки", "0 г сахара", "мука 2 - 3 г"):
@@ -75,6 +96,18 @@ class ShoppingTests(unittest.TestCase):
         second = RecipeForShopping("Второй", (parse_ingredient("0,3 кг муки"),), 4)
         self.assertEqual(build_shopping_list([(first, 4), (second, 2)]),
                          [Ingredient("мука", Fraction(550), "г")])
+
+    def test_aggregate_explicit_aliases_without_merging_different_products(self):
+        recipe = RecipeForShopping("Салат", tuple(map(parse_ingredient, [
+            "Помидоры:2", "3 томата", "Помидоры черри: 2 шт",
+            "100 г томатной пасты",
+        ])), 2)
+        result = build_shopping_list([(recipe, 2)])
+        self.assertEqual(result, [
+            Ingredient("помидор", Fraction(5), "шт"),
+            Ingredient("помидоры черри", Fraction(2), "шт"),
+            Ingredient("томатной пасты", Fraction(100), "г"),
+        ])
 
     def test_incompatible_and_unknown(self):
         recipe = RecipeForShopping("Тест", tuple(map(parse_ingredient, [
