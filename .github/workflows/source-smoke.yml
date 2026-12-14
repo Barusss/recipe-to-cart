@@ -4,6 +4,9 @@ on:
   pull_request:
     branches: [dev]
     paths:
+      - 'app/domain/ingredients.py'
+      - 'app/domain/shopping.py'
+      - 'app/services/recipe_parser.py'
       - 'app/services/mealdb.py'
       - 'app/services/wikibooks.py'
       - 'scripts/check_recipe_sources.py'
