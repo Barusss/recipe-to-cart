@@ -17,19 +17,29 @@
             {% if user.is_authenticated %}
                 <p class="mb-4">
                     Здравствуйте, <strong>{{ user.get_username }}</strong>!
-                    Аккаунт готов к работе: скоро здесь появятся каталог рецептов
-                    и списки покупок.
+                    Каталог рецептов уже доступен, а списки покупок появятся позже.
                 </p>
-                <form method="post" action="{% url 'logout' %}" class="d-inline">
-                    {% csrf_token %}
-                    <button type="submit" class="btn btn-outline-secondary">Выйти из аккаунта</button>
-                </form>
             {% else %}
-                <div class="d-flex flex-column flex-sm-row gap-2">
-                    <a class="btn btn-warning btn-lg px-4" href="{% url 'register' %}">Создать аккаунт</a>
-                    <a class="btn btn-outline-secondary btn-lg px-4" href="{% url 'login' %}">Войти</a>
-                </div>
+                <p class="mb-4">
+                    Загляните в каталог рецептов — он открыт для всех посетителей.
+                    А чтобы сохранять собственные рецепты, создайте аккаунт.
+                </p>
             {% endif %}
+
+            <div class="d-flex flex-column flex-sm-row flex-wrap gap-2">
+                <a class="btn btn-warning btn-lg px-4" href="{% url 'recipe-catalog' %}">
+                    Открыть каталог рецептов
+                </a>
+                {% if user.is_authenticated %}
+                    <form method="post" action="{% url 'logout' %}" class="d-grid d-sm-inline">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-outline-secondary btn-lg px-4">Выйти</button>
+                    </form>
+                {% else %}
+                    <a class="btn btn-outline-secondary btn-lg px-4" href="{% url 'register' %}">Создать аккаунт</a>
+                    <a class="btn btn-outline-secondary btn-lg px-4" href="{% url 'login' %}">Войти</a>
+                {% endif %}
+            </div>
         </div>
 
         <div class="row g-3 mt-1">

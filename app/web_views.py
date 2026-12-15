@@ -6,11 +6,35 @@ from django.shortcuts import redirect
 from django.urls import reverse_lazy
 from django.views.generic import CreateView, TemplateView
 
+from app.infrastructure.composition import recipe_use_cases
+
 from .forms import LoginForm, RegistrationForm
 
 
 class HomeView(TemplateView):
     template_name = "home.html"
+
+
+class RecipeCatalogView(TemplateView):
+    template_name = "recipes/catalog.html"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        query = self.request.GET.get("q", "").strip()
+        owner_id = (
+            self.request.user.id
+            if self.request.user.is_authenticated
+            else None
+        )
+        recipes = recipe_use_cases().list_visible(owner_id, query)
+        context.update(
+            {
+                "recipes": recipes,
+                "query": query,
+                "recipe_count": len(recipes),
+            }
+        )
+        return context
 
 
 class RegisterView(CreateView):
