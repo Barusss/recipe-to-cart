@@ -2,6 +2,7 @@ from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.views import LoginView as AuthLoginView
 from django.contrib.auth.views import LogoutView as AuthLogoutView
+from django.http import Http404
 from django.shortcuts import redirect
 from django.urls import reverse_lazy
 from django.views.generic import CreateView, TemplateView
@@ -35,6 +36,38 @@ class RecipeCatalogView(TemplateView):
             }
         )
         return context
+
+
+class RecipeDetailView(TemplateView):
+    template_name = "recipes/detail.html"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        recipe = self.get_recipe()
+        context.update(
+            {
+                "recipe": recipe,
+                "is_owner": (
+                    self.request.user.is_authenticated
+                    and recipe.owner_id == self.request.user.id
+                ),
+            }
+        )
+        return context
+
+    def get_recipe(self):
+        owner_id = (
+            self.request.user.id
+            if self.request.user.is_authenticated
+            else None
+        )
+        recipe = recipe_use_cases().get_visible(
+            self.kwargs["pk"],
+            owner_id,
+        )
+        if recipe is None:
+            raise Http404("Рецепт не найден")
+        return recipe
 
 
 class RegisterView(CreateView):
