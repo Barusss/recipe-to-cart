@@ -10,9 +10,19 @@
             Найдите блюдо по названию или описанию и добавьте его в будущий список покупок.
         </p>
     </div>
-    {% if query %}
-        <a class="btn btn-outline-secondary align-self-start align-self-md-auto"
-           href="{% url 'recipe-catalog' %}">Сбросить поиск</a>
+    {% if user.is_authenticated or query %}
+        <div class="d-flex flex-wrap gap-2 align-self-start align-self-md-auto">
+            {% if user.is_authenticated %}
+                <a class="btn btn-warning" href="{% url 'recipe-create' %}">
+                    Добавить рецепт
+                </a>
+            {% endif %}
+            {% if query %}
+                <a class="btn btn-outline-secondary" href="{% url 'recipe-catalog' %}">
+                    Сбросить поиск
+                </a>
+            {% endif %}
+        </div>
     {% endif %}
 </div>
 

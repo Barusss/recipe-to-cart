@@ -1,0 +1,32 @@
+<tr class="ingredient-row{% if form.DELETE.value %} d-none{% endif %}">
+    <td>
+        {{ form.name }}
+        {% for error in form.name.errors %}
+            <div class="invalid-feedback d-block">{{ error }}</div>
+        {% endfor %}
+    </td>
+    <td>
+        {{ form.quantity }}
+        {% for error in form.quantity.errors %}
+            <div class="invalid-feedback d-block">{{ error }}</div>
+        {% endfor %}
+    </td>
+    <td>
+        {{ form.unit }}
+        {% for error in form.unit.errors %}
+            <div class="invalid-feedback d-block">{{ error }}</div>
+        {% endfor %}
+    </td>
+    <td>
+        {{ form.note }}
+        {% for error in form.note.errors %}
+            <div class="invalid-feedback d-block">{{ error }}</div>
+        {% endfor %}
+    </td>
+    <td class="text-end text-nowrap">
+        <span class="d-none">{{ form.DELETE }}</span>
+        <button type="button" class="btn btn-outline-danger btn-sm remove-ingredient">
+            Удалить
+        </button>
+    </td>
+</tr>

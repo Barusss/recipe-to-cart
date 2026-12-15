@@ -22,6 +22,10 @@
             <p class="lead text-secondary mb-0">{{ recipe.description|linebreaksbr }}</p>
         {% endif %}
     </div>
+    {% if is_owner %}
+        <a href="{% url 'recipe-edit' recipe.id %}"
+           class="btn btn-outline-secondary align-self-start">Редактировать рецепт</a>
+    {% endif %}
 </div>
 
 <div class="row g-4">

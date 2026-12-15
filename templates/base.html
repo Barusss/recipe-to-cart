@@ -32,6 +32,12 @@
                     <a class="nav-link{% if request.resolver_match.url_name == 'recipe-catalog' %} active{% endif %}"
                        href="{% url 'recipe-catalog' %}">Рецепты</a>
                 </li>
+                {% if user.is_authenticated %}
+                    <li class="nav-item">
+                        <a class="nav-link{% if request.resolver_match.url_name == 'recipe-create' %} active{% endif %}"
+                           href="{% url 'recipe-create' %}">Добавить рецепт</a>
+                    </li>
+                {% endif %}
             </ul>
 
             <div class="d-flex flex-column flex-lg-row align-items-lg-center gap-2">

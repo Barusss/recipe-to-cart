@@ -5,7 +5,9 @@ from .web_views import (
     LoginView,
     LogoutView,
     RecipeCatalogView,
+    RecipeCreateView,
     RecipeDetailView,
+    RecipeEditView,
     RegisterView,
 )
 
@@ -13,7 +15,13 @@ from .web_views import (
 urlpatterns = [
     path("", HomeView.as_view(), name="home"),
     path("recipes/", RecipeCatalogView.as_view(), name="recipe-catalog"),
+    path("recipes/new/", RecipeCreateView.as_view(), name="recipe-create"),
     path("recipes/<int:pk>/", RecipeDetailView.as_view(), name="recipe-page"),
+    path(
+        "recipes/<int:pk>/edit/",
+        RecipeEditView.as_view(),
+        name="recipe-edit",
+    ),
     path("register/", RegisterView.as_view(), name="register"),
     path("login/", LoginView.as_view(), name="login"),
     path("logout/", LogoutView.as_view(), name="logout"),

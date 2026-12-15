@@ -31,6 +31,9 @@
                     Открыть каталог рецептов
                 </a>
                 {% if user.is_authenticated %}
+                    <a class="btn btn-outline-secondary btn-lg px-4" href="{% url 'recipe-create' %}">
+                        Создать рецепт
+                    </a>
                     <form method="post" action="{% url 'logout' %}" class="d-grid d-sm-inline">
                         {% csrf_token %}
                         <button type="submit" class="btn btn-outline-secondary btn-lg px-4">Выйти</button>
