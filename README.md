@@ -137,26 +137,37 @@ recipe-to-cart/
 │   └── source-pilot.md
 ├── Dockerfile.processing
 ├── compose.processing.yaml
+├── compose.yaml
+├── .env.example
 ├── requirements.txt
 ├── requirements-processing.txt
 └── README.md
 ```
 
-Настройки проекта находятся в `config/`, ORM-модели — в `app/models.py`. Миграции приложения и настройка рабочей базы данных ещё не созданы.
+Настройки проекта находятся в `config/`, ORM-модели — в `app/models.py`. Первая миграция приложения — `app/migrations/0001_initial.py`.
 Доменная логика находится в `app/domain/`, сценарии — в `app/application/`, Django ORM-адаптеры и внешние интеграции — в `app/infrastructure/` и `app/services/`. Представления DRF вызывают сценарии приложения; архитектурные границы описаны в [`docs/architecture.md`](docs/architecture.md).
 Контракт JSON API описан в [`docs/api.md`](docs/api.md).
 Выбор внешних источников рецептов и схема облачного развёртывания — в [`docs/source-and-deployment-plan.md`](docs/source-and-deployment-plan.md).
 
 ### Локальная проверка
 
+Для запуска нужен Docker с PostgreSQL или доступный сервер PostgreSQL.
+
 ```powershell
+Copy-Item .env.example .env
+# Укажите в .env пароль DB_PASSWORD и при необходимости порт DB_PORT
+docker compose up -d db
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
+python manage.py migrate
 python manage.py check
+python manage.py makemigrations --check --dry-run
 python manage.py test
 python -m unittest discover -s tests
 ```
+
+Если используется уже запущенный PostgreSQL, укажите его параметры в `.env` и не запускайте контейнер.
 
 ### Веб-страницы
 
@@ -203,4 +214,4 @@ python -m unittest discover -s tests
 
 На защите команда представляет постановку задачи, стек технологий и демонстрацию приложения. Каждый участник должен быть готов объяснить собственный код и взаимодействие модулей. Предоставляется ссылка на GitHub.
 
-**Статус:** модули обработки рецептов и импорт TheMealDB влиты в `dev` (PR #4). Созданы каркас Django, модели и REST API v1; переход на DDD-lite завершён. Настройка рабочей базы данных и миграции — следующий этап.
+**Статус:** модули обработки рецептов и импорт TheMealDB влиты в `dev` (PR #4). Созданы каркас Django, модели, REST API v1 и переход на DDD-lite завершён. Настроено подключение PostgreSQL и создана первая миграция; следующий этап — контейнеризация всего приложения и развёртывание.
