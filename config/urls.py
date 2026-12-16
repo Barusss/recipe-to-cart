@@ -2,7 +2,11 @@ from django.contrib import admin
 from django.urls import include, path
 
 
+from .health import healthz
+
+
 urlpatterns = [
+    path("healthz/", healthz, name="healthz"),
     path("admin/", admin.site.urls),
     path("api/v1/", include("app.urls")),
     path("", include("app.web_urls")),
