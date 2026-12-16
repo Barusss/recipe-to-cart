@@ -60,7 +60,7 @@ def check_robots(url):
             raw = response.read(256_001)
     except HTTPError as error:
         if error.code == 404:
-            return
+            return 0
         raise SourceAccessError(f"robots.txt HTTP {error.code}") from error
     except (URLError, OSError) as error:
         raise SourceAccessError("Could not verify robots.txt") from error
@@ -150,9 +150,11 @@ def read_rendered_recipe(driver, url, source):
     if source == "openstove":
         selector = "[data-ingredient][data-name]"
         parser = parse_openstove
-    else:
+    elif source == "public-domain":
         selector = "h1"
         parser = parse_public_domain
+    else:
+        raise ValueError("Unknown source")
     WebDriverWait(driver, 10).until(
         lambda browser: browser.find_elements(By.CSS_SELECTOR, selector)
     )
