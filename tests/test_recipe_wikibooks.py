@@ -4,9 +4,9 @@ from fractions import Fraction
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
-from app.services.ingredients import Ingredient
+from app.domain.ingredients import Ingredient
 from app.services.recipe_parser import RecipeParseError
-from app.services.shopping import build_shopping_list
+from app.domain.shopping import build_shopping_list
 from app.services.wikibooks import import_wikibooks, parse_wikibooks_response
 
 

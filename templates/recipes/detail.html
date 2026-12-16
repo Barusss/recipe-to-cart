@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% load recipe_tags %}
+
+{% block title %}{{ recipe.title }} — RecipeToCart{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+    <a href="{% url 'recipe-catalog' %}" class="link-secondary text-decoration-none">
+        ← Вернуться в каталог
+    </a>
+</div>
+
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-start gap-3 mb-4">
+    <div>
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+            <h1 class="h2 mb-0">{{ recipe.title }}</h1>
+            {% if not recipe.is_published %}
+                <span class="badge text-bg-secondary">Черновик</span>
+            {% endif %}
+        </div>
+        {% if recipe.description %}
+            <p class="lead text-secondary mb-0">{{ recipe.description|linebreaksbr }}</p>
+        {% endif %}
+    </div>
+    {% if is_owner %}
+        <a href="{% url 'recipe-edit' recipe.id %}"
+           class="btn btn-outline-secondary align-self-start">Редактировать рецепт</a>
+    {% endif %}
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-4">
+        <div class="card border-0 shadow-sm">
+            <div class="card-body">
+                <h2 class="h5 mb-3">О рецепте</h2>
+                <dl class="row mb-0 small">
+                    <dt class="col-5 text-secondary fw-normal">Автор</dt>
+                    <dd class="col-7">{{ recipe.owner_username }}</dd>
+
+                    <dt class="col-5 text-secondary fw-normal">Порции</dt>
+                    <dd class="col-7">
+                        {% if recipe.servings %}
+                            {{ recipe.servings }}
+                        {% else %}
+                            Не указаны
+                        {% endif %}
+                    </dd>
+
+                    {% if recipe.source_url %}
+                        <dt class="col-5 text-secondary fw-normal">Источник</dt>
+                        <dd class="col-7">
+                            <a href="{{ recipe.source_url }}" target="_blank"
+                               rel="noopener noreferrer">Открыть ссылку</a>
+                        </dd>
+                    {% endif %}
+
+                    {% if recipe.updated_at %}
+                        <dt class="col-5 text-secondary fw-normal">Обновлён</dt>
+                        <dd class="col-7 mb-0">{{ recipe.updated_at|date:"d.m.Y H:i" }}</dd>
+                    {% endif %}
+                </dl>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-8">
+        <section class="card border-0 shadow-sm mb-4">
+            <div class="card-body">
+                <h2 class="h4 mb-3">Ингредиенты</h2>
+                {% if recipe.ingredients %}
+                    <div class="table-responsive">
+                        <table class="table align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Продукт</th>
+                                    <th scope="col" class="text-end">Количество</th>
+                                    <th scope="col">Ед.</th>
+                                    <th scope="col">Примечание</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for item in recipe.ingredients %}
+                                    <tr>
+                                        <td>{{ item.source_name }}</td>
+                                        <td class="text-end text-nowrap">
+                                            {% if item.quantity %}
+                                                {{ item.quantity|format_quantity }}
+                                            {% else %}
+                                                —
+                                            {% endif %}
+                                        </td>
+                                        <td>{{ item.unit|default:"—" }}</td>
+                                        <td>{{ item.note }}</td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <p class="text-secondary mb-0">Ингредиенты не указаны.</p>
+                {% endif %}
+            </div>
+        </section>
+
+        <section class="card border-0 shadow-sm">
+            <div class="card-body">
+                <h2 class="h4 mb-3">Приготовление</h2>
+                {% if recipe.instructions %}
+                    <div class="recipe-instructions">
+                        {{ recipe.instructions|linebreaks }}
+                    </div>
+                {% else %}
+                    <p class="text-secondary mb-0">Инструкция пока не добавлена.</p>
+                {% endif %}
+            </div>
+        </section>
+    </div>
+</div>
+{% endblock %}
