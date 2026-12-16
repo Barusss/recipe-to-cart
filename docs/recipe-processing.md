@@ -81,4 +81,4 @@ python -m unittest discover -s tests -v
 docker compose -f compose.processing.yaml up --build --abort-on-container-exit --exit-code-from processing-tests
 ```
 
-Docker-конфигурация относится только к тестам модулей, а не к готовому веб-приложению. Основные `Dockerfile` и `compose.yaml` будут подготовлены после настройки серверной части и базы данных. Облачное развёртывание пока не выполняется.
+Docker-конфигурация относится только к тестам модулей, а не к готовому веб-приложению. Для запуска всего веб-приложения добавлены отдельные `Dockerfile` и `compose.yaml`. См. [инструкцию развёртывания](deployment.md). Облачное развёртывание пока не выполняется.

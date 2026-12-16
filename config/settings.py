@@ -33,6 +33,17 @@ CSRF_TRUSTED_ORIGINS = [
 ]
 
 
+HTTPS = os.environ.get("DJANGO_HTTPS", "0") == "1"
+if HTTPS:
+    if DEBUG:
+        raise ImproperlyConfigured("HTTPS deployment requires DEBUG=0")
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_SSL_REDIRECT = True
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_HSTS_SECONDS = 3600
+
+
 INSTALLED_APPS = [
     "django.contrib.admin",
     "django.contrib.auth",

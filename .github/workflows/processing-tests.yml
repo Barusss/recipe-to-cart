@@ -76,6 +76,13 @@ jobs:
           docker compose down
           docker compose up -d --wait --wait-timeout 180
           python -m scripts.check_container --verify
+      - name: Verify HTTPS proxy settings
+        run: |
+          DJANGO_HTTPS=1 docker compose up -d --force-recreate --wait --wait-timeout 180 web
+          test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/)" = "301"
+          curl -fsS -H 'X-Forwarded-Proto: https' http://127.0.0.1:8000/healthz/
+          curl -fsS -H 'X-Forwarded-Proto: https' -D /tmp/recipe-ci-headers -o /dev/null http://127.0.0.1:8000/api/v1/auth/csrf/
+          grep -iE '^set-cookie:.*csrftoken=.*secure' /tmp/recipe-ci-headers
       - name: Run isolated processing tests
         run: docker compose -f compose.processing.yaml up --build --abort-on-container-exit --exit-code-from processing-tests
       - name: Show logs on failure
