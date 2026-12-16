@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}
+    {% if is_edit %}Редактирование рецепта{% else %}Новый рецепт{% endif %} — RecipeToCart
+{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-xl-10">
+        <div class="mb-4">
+            {% if is_edit %}
+                <a href="{% url 'recipe-page' recipe.id %}" class="link-secondary text-decoration-none">
+                    ← Вернуться к рецепту
+                </a>
+            {% else %}
+                <a href="{% url 'recipe-catalog' %}" class="link-secondary text-decoration-none">
+                    ← Вернуться в каталог
+                </a>
+            {% endif %}
+            <h1 class="h2 mt-2 mb-0">
+                {% if is_edit %}Редактирование рецепта{% else %}Новый рецепт{% endif %}
+            </h1>
+        </div>
+
+        <form method="post" novalidate>
+            {% csrf_token %}
+
+            {% for error in form.non_field_errors %}
+                <div class="alert alert-danger py-2" role="alert">{{ error }}</div>
+            {% endfor %}
+            {% for error in formset.non_form_errors %}
+                <div class="alert alert-danger py-2" role="alert">{{ error }}</div>
+            {% endfor %}
+
+            <section class="card border-0 shadow-sm mb-4">
+                <div class="card-body">
+                    <h2 class="h4 mb-3">Основная информация</h2>
+                    {% for field in form %}
+                        {% if field.name == "is_published" %}
+                            <div class="form-check mb-3">
+                                {{ field }}
+                                <label class="form-check-label" for="{{ field.id_for_label }}">
+                                    {{ field.label }}
+                                </label>
+                                {% if field.help_text %}
+                                    <div class="form-text">{{ field.help_text }}</div>
+                                {% endif %}
+                                {% for error in field.errors %}
+                                    <div class="invalid-feedback d-block">{{ error }}</div>
+                                {% endfor %}
+                            </div>
+                        {% else %}
+                            {% include "partials/form_field.html" with field=field %}
+                        {% endif %}
+                    {% endfor %}
+                </div>
+            </section>
+
+            <section class="card border-0 shadow-sm mb-4">
+                <div class="card-body">
+                    <div class="d-flex flex-column flex-md-row justify-content-between gap-2 mb-3">
+                        <div>
+                            <h2 class="h4 mb-1">Ингредиенты</h2>
+                            <p class="text-secondary small mb-0">
+                                Пустые строки не сохраняются. Количество указывайте
+                                в граммах, миллилитрах или штуках.
+                            </p>
+                        </div>
+                        <button type="button" class="btn btn-outline-secondary btn-sm align-self-start"
+                                id="add-ingredient">
+                            Добавить ингредиент
+                        </button>
+                    </div>
+
+                    {{ formset.management_form }}
+
+                    <div class="table-responsive">
+                        <table class="table align-top mb-0" id="ingredient-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Продукт</th>
+                                    <th scope="col">Количество</th>
+                                    <th scope="col">Ед. изм.</th>
+                                    <th scope="col">Примечание</th>
+                                    <th scope="col" class="text-end">Действие</th>
+                                </tr>
+                            </thead>
+                            <tbody id="ingredient-rows">
+                                {% for ingredient_form in formset %}
+                                    {% include "recipes/ingredient_row.html" with form=ingredient_form %}
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <template id="empty-ingredient-row">
+                        {% include "recipes/ingredient_row.html" with form=formset.empty_form %}
+                    </template>
+                </div>
+            </section>
+
+            <div class="d-flex flex-column flex-sm-row gap-2">
+                <button type="submit" class="btn btn-warning btn-lg px-4">
+                    {% if is_edit %}Сохранить изменения{% else %}Создать рецепт{% endif %}
+                </button>
+                {% if is_edit %}
+                    <a class="btn btn-outline-secondary btn-lg px-4"
+                       href="{% url 'recipe-page' recipe.id %}">Отмена</a>
+                {% else %}
+                    <a class="btn btn-outline-secondary btn-lg px-4"
+                       href="{% url 'recipe-catalog' %}">Отмена</a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/recipe_form.js' %}" defer></script>
+{% endblock %}

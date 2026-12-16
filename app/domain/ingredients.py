@@ -1,4 +1,4 @@
-"""Parse ingredient lines and normalize units without guessing conversions."""
+"""Ingredient types, parsing, and normalization rules."""
 import re
 from dataclasses import dataclass
 from fractions import Fraction
@@ -28,6 +28,28 @@ NAME_ALIASES = {
     "лука": "лук",
     "сливочного масла": "сливочное масло",
     "растительного масла": "растительное масло",
+    "репчатого лука": "репчатый лук",
+    "лук репчатый": "репчатый лук",
+    "моркови": "морковь",
+    "чеснока": "чеснок",
+    "помидора": "помидор",
+    "помидоры": "помидор",
+    "помидоров": "помидор",
+    "томаты": "помидор",
+    "томата": "помидор",
+    "томатов": "помидор",
+    "огурца": "огурец",
+    "огурцы": "огурец",
+    "огурцов": "огурец",
+    "яблока": "яблоко",
+    "яблоки": "яблоко",
+    "яблок": "яблоко",
+    "лимона": "лимон",
+    "лимоны": "лимон",
+    "лимонов": "лимон",
+    "банана": "банан",
+    "бананы": "банан",
+    "бананов": "банан",
 }
 
 # Each alias maps to a canonical unit and its conversion factor.
@@ -35,8 +57,12 @@ UNITS = {}
 for aliases, unit, factor in (
     (("г", "гр", "грамм", "граммов", "грамма", "g"), "г", 1),
     (("кг", "килограмм", "килограмма", "килограммов", "kg"), "г", 1000),
-    (("мг", "mg"), "г", Fraction(1, 1000)),
-    (("мл", "ml", "миллилитров", "миллилитра"), "мл", 1),
+    (("мг", "mg", "миллиграмм", "миллиграмма", "миллиграммов"), "г", Fraction(1, 1000)),
+    (("lb", "lbs", "pound", "pounds"), "г", Fraction("453.59237")),
+    (("oz", "ounce", "ounces"), "г", Fraction("28.349523125")),
+    (("clove", "cloves", "зубчик", "зубчика", "зубчиков"), "зубчик", 1),
+    (("leaf", "leaves", "лист", "листа", "листьев"), "лист", 1),
+    (("мл", "ml", "миллилитр", "миллилитров", "миллилитра"), "мл", 1),
     (("л", "l", "литр", "литра", "литров"), "мл", 1000),
     (("шт", "штука", "штуки", "штук", "pcs"), "шт", 1),
     (("ст. л.", "ст л", "ст.л.", "ст.л", "столовая ложка",
@@ -56,9 +82,16 @@ PREFIX = re.compile(
     rf"^(?P<amount>{NUMBER})\s*(?P<unit>{UNIT})(?:\s+|$)(?P<name>.*)$"
 )
 SUFFIX = re.compile(
-    rf"^(?P<name>.+?)\s*[-–—]?\s+(?P<amount>{NUMBER})\s*(?P<unit>{UNIT})$"
+    rf"^(?P<name>.+?)(?:\s*[:–—]\s*|\s+(?:-\s+)?)(?P<amount>{NUMBER})\s*(?P<unit>{UNIT})$"
 )
 COUNT = re.compile(rf"^(?P<amount>{NUMBER})\s+(?P<name>.+)$")
+COUNT_SUFFIX = re.compile(
+    rf"^(?P<name>.+?)(?:\s*[:–—]\s*|\s+-\s+)(?P<amount>{NUMBER})$"
+)
+COUNTABLE_NAMES = {
+    "яйцо", "куриное яйцо", "картофель", "лук", "репчатый лук",
+    "лимон", "яблоко", "банан", "помидор", "огурец", "морковь",
+}
 UNKNOWN = re.compile(r"\b(по вкусу|по необходимости|по желанию)\b")
 
 
@@ -92,7 +125,7 @@ def parse_number(value: str) -> Fraction:
 
 
 def parse_ingredient(line: str) -> Ingredient:
-    """Unrecognized quantities are kept as text, never invented."""
+    """Keep unrecognized quantities as text; never invent an amount."""
     text = clean(line)
     if not text:
         raise ValueError("Ingredient line is empty")
@@ -109,13 +142,10 @@ def parse_ingredient(line: str) -> Ingredient:
         return Ingredient(normalize_name(line), note=line)
     match = PREFIX.fullmatch(text) or SUFFIX.fullmatch(text)
     if match is None:
-        match = COUNT.fullmatch(text)
+        match = COUNT.fullmatch(text) or COUNT_SUFFIX.fullmatch(text)
         if match is not None:
             # Infer pieces only for a small explicit list of countable foods.
-            if normalize_name(match["name"]) not in {
-                "яйцо", "куриное яйцо", "картофель", "лук",
-                "лимон", "яблоко", "банан",
-            }:
+            if normalize_name(match["name"]) not in COUNTABLE_NAMES:
                 match = None
     if match is not None and match["name"]:
         try:

@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+
+{% block title %}Каталог рецептов — RecipeToCart{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3 mb-4">
+    <div>
+        <h1 class="h2 mb-2">Каталог рецептов</h1>
+        <p class="text-secondary mb-0">
+            Найдите блюдо по названию или описанию и добавьте его в будущий список покупок.
+        </p>
+    </div>
+    {% if user.is_authenticated or query %}
+        <div class="d-flex flex-wrap gap-2 align-self-start align-self-md-auto">
+            {% if user.is_authenticated %}
+                <a class="btn btn-warning" href="{% url 'recipe-create' %}">
+                    Добавить рецепт
+                </a>
+            {% endif %}
+            {% if query %}
+                <a class="btn btn-outline-secondary" href="{% url 'recipe-catalog' %}">
+                    Сбросить поиск
+                </a>
+            {% endif %}
+        </div>
+    {% endif %}
+</div>
+
+<form method="get" action="{% url 'recipe-catalog' %}" class="card border-0 shadow-sm mb-4">
+    <div class="card-body">
+        <label for="recipe-search" class="form-label fw-semibold">Поиск по рецептам</label>
+        <div class="input-group input-group-lg">
+            <input type="search" class="form-control" id="recipe-search" name="q"
+                   value="{{ query }}" placeholder="Например, блины или куриный суп"
+                   autocomplete="off">
+            <button type="submit" class="btn btn-warning px-4">Найти</button>
+        </div>
+        <div class="form-text">
+            Поиск учитывает название и описание рецепта.
+        </div>
+    </div>
+</form>
+
+<p class="text-secondary mb-3">
+    {% if query %}
+        По запросу «<strong>{{ query }}</strong>» найдено рецептов: <strong>{{ recipe_count }}</strong>.
+    {% else %}
+        В каталоге рецептов: <strong>{{ recipe_count }}</strong>.
+    {% endif %}
+</p>
+
+{% if recipes %}
+    <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
+        {% for recipe in recipes %}
+            <div class="col">
+                <article class="card h-100 border-0 shadow-sm">
+                    <div class="card-body d-flex flex-column">
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                            <h2 class="h5 card-title mb-0">
+                                <a href="{% url 'recipe-page' recipe.id %}"
+                                   class="link-dark text-decoration-none">{{ recipe.title }}</a>
+                            </h2>
+                            {% if not recipe.is_published %}
+                                <span class="badge text-bg-secondary flex-shrink-0">Черновик</span>
+                            {% endif %}
+                        </div>
+
+                        {% if recipe.description %}
+                            <p class="card-text text-secondary">
+                                {{ recipe.description|truncatechars:170 }}
+                            </p>
+                        {% else %}
+                            <p class="card-text text-secondary fst-italic">
+                                Описание пока не добавлено.
+                            </p>
+                        {% endif %}
+
+                        {% if recipe.ingredients %}
+                            {% with shown_ingredients=recipe.ingredients|slice:":4" total_ingredients=recipe.ingredients|length %}
+                                <p class="small text-secondary mb-3">
+                                    <strong>Ингредиенты:</strong>
+                                    {% for ingredient in shown_ingredients %}
+                                        {{ ingredient.source_name }}{% if not forloop.last %}, {% endif %}
+                                    {% endfor %}
+                                    {% if total_ingredients > 4 %}
+                                        и ещё {{ total_ingredients|add:"-4" }}
+                                    {% endif %}
+                                </p>
+                            {% endwith %}
+                        {% endif %}
+
+                        <div class="mt-auto pt-3 border-top">
+                            <div class="d-flex flex-wrap justify-content-between gap-2 small text-secondary mb-3">
+                                <span>Автор: {{ recipe.owner_username }}</span>
+                                <span>
+                                    {% if recipe.servings %}
+                                        Порций: {{ recipe.servings }}
+                                    {% else %}
+                                        Порции не указаны
+                                    {% endif %}
+                                </span>
+                            </div>
+                            <a class="btn btn-sm btn-outline-secondary w-100"
+                               href="{% url 'recipe-page' recipe.id %}">Открыть рецепт</a>
+                        </div>
+                    </div>
+                </article>
+            </div>
+        {% endfor %}
+    </div>
+{% else %}
+    <div class="alert alert-info" role="status">
+        {% if query %}
+            По запросу «<strong>{{ query }}</strong>» ничего не найдено.
+            Попробуйте изменить формулировку или
+            <a href="{% url 'recipe-catalog' %}" class="alert-link">сбросить поиск</a>.
+        {% else %}
+            В каталоге пока нет опубликованных рецептов.
+        {% endif %}
+    </div>
+{% endif %}
+{% endblock %}

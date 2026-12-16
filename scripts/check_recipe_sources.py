@@ -1,7 +1,7 @@
 """Opt-in live smoke test for the official recipe APIs."""
-from app.services.mealdb import import_meal
+from app.services.mealdb import import_meal, search_meals
 from app.services.recipe_parser import RecipeParseError
-from app.services.shopping import build_shopping_list
+from app.domain.shopping import build_shopping_list
 from app.services.wikibooks import import_wikibooks
 
 
@@ -12,6 +12,14 @@ def main():
         (import_wikibooks, "Салат из помидоров и огурцов"),
     ]
     failed = False
+    try:
+        results = search_meals("Arrabiata")
+        if not any(meal.meal_id == "52771" for meal in results):
+            raise RecipeParseError("Expected known recipe in search results")
+        print(f"Search Arrabiata: results={len(results)}; found=52771")
+    except (RecipeParseError, ValueError) as error:
+        print(f"Search Arrabiata: ERROR: {error}")
+        failed = True
     for importer, key in checks:
         try:
             recipe = importer(key)

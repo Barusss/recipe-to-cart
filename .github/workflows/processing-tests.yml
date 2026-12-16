@@ -25,6 +25,26 @@ jobs:
 
   django-tests:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: recipe_to_cart
+          POSTGRES_USER: recipe_to_cart
+          POSTGRES_PASSWORD: recipe_to_cart
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U recipe_to_cart -d recipe_to_cart"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DB_NAME: recipe_to_cart
+      DB_USER: recipe_to_cart
+      DB_PASSWORD: recipe_to_cart
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -32,4 +52,44 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt
       - run: python manage.py check
+      - run: python manage.py makemigrations --check --dry-run
       - run: python manage.py test app -v 2
+
+  container-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      COMPOSE_PROJECT_NAME: recipe-ci
+      DJANGO_DEBUG: "0"
+      DJANGO_SECRET_KEY: "ci-only-not-for-production-6YqfA2Js8HkT4vPd9XwN7mR5Lc3Bz"
+      DB_PASSWORD: "ci-only-database-password"
+      DB_PORT: "5433"
+      WEB_PORT: "8000"
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose config --quiet
+      - run: docker compose up -d --build --wait --wait-timeout 180
+      - run: docker compose exec -T web python manage.py seed_demo_recipes
+      - run: python -m scripts.check_container
+      - name: Recreate containers without removing database volume
+        run: |
+          docker compose down
+          docker compose up -d --wait --wait-timeout 180
+          python -m scripts.check_container --verify
+      - name: Verify HTTPS proxy settings
+        run: |
+          DJANGO_HTTPS=1 docker compose up -d --force-recreate --wait --wait-timeout 180 web
+          test "$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/)" = "301"
+          curl -fsS -H 'X-Forwarded-Proto: https' http://127.0.0.1:8000/healthz/
+          curl -fsS -H 'X-Forwarded-Proto: https' -D /tmp/recipe-ci-headers -o /dev/null http://127.0.0.1:8000/api/v1/auth/csrf/
+          grep -iE '^set-cookie:.*csrftoken=.*secure' /tmp/recipe-ci-headers
+      - name: Run isolated processing tests
+        run: docker compose -f compose.processing.yaml up --build --abort-on-container-exit --exit-code-from processing-tests
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose logs --no-color
+      - name: Clean up
+        if: always()
+        run: |
+          docker compose -f compose.processing.yaml down --volumes
+          docker compose down --volumes

@@ -1,17 +1,13 @@
+from decimal import Decimal, ROUND_HALF_UP, localcontext
+from fractions import Fraction
+
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Q
 from rest_framework import serializers
 
-from .models import (
-    Ingredient,
-    Recipe,
-    RecipeIngredient,
-    ShoppingList,
-    ShoppingListItem,
-)
+from app.domain.recipes import RecipeIngredient as DomainRecipeIngredient
 
 
 class RegistrationSerializer(serializers.Serializer):
@@ -53,13 +49,21 @@ class UserSerializer(serializers.Serializer):
     username = serializers.CharField(read_only=True)
 
 
-class RecipeIngredientSerializer(serializers.ModelSerializer):
-    name = serializers.CharField(source="source_name", max_length=200)
-    ingredient_name = serializers.CharField(
-        source="ingredient.name",
-        read_only=True,
-        allow_null=True,
-    )
+class QuantityStringField(serializers.Field):
+    def to_representation(self, value):
+        if value is None:
+            return None
+        amount = Fraction(value)
+        with localcontext() as context:
+            context.prec = 28
+            decimal_value = (
+                Decimal(amount.numerator) / Decimal(amount.denominator)
+            ).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
+        return format(decimal_value, ".3f")
+
+
+class RecipeIngredientInputSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=200)
     quantity = serializers.DecimalField(
         max_digits=10,
         decimal_places=3,
@@ -67,121 +71,105 @@ class RecipeIngredientSerializer(serializers.ModelSerializer):
         allow_null=True,
         required=False,
     )
-
-    class Meta:
-        model = RecipeIngredient
-        fields = ("id", "name", "ingredient_name", "quantity", "unit", "note")
-        read_only_fields = ("id", "ingredient_name")
+    unit = serializers.CharField(max_length=32, allow_blank=True, required=False)
+    note = serializers.CharField(max_length=200, allow_blank=True, required=False)
 
     def validate_quantity(self, value):
         if value is not None and value <= 0:
             raise serializers.ValidationError("Quantity must be greater than zero.")
         return value
 
+    @staticmethod
+    def to_domain(data):
+        quantity = data.get("quantity")
+        return DomainRecipeIngredient(
+            source_name=data["name"],
+            quantity=Fraction(quantity) if quantity is not None else None,
+            unit=data.get("unit", ""),
+            note=data.get("note", ""),
+            ingredient_name=data["name"],
+        )
 
-class RecipeSerializer(serializers.ModelSerializer):
-    owner = serializers.CharField(source="owner.username", read_only=True)
+
+class RecipeInputSerializer(serializers.Serializer):
+    title = serializers.CharField(max_length=200)
+    description = serializers.CharField(allow_blank=True, required=False)
+    instructions = serializers.CharField(allow_blank=True, required=False)
     servings = serializers.IntegerField(
         min_value=1,
         max_value=32767,
         allow_null=True,
         required=True,
     )
-    ingredients = RecipeIngredientSerializer(
-        source="recipe_ingredients",
-        many=True,
-        required=False,
-    )
+    source_url = serializers.URLField(allow_blank=True, required=False)
+    is_published = serializers.BooleanField(required=False)
+    ingredients = RecipeIngredientInputSerializer(many=True, required=False)
 
-    class Meta:
-        model = Recipe
-        fields = (
-            "id",
-            "owner",
-            "title",
-            "description",
-            "instructions",
-            "servings",
-            "source_url",
-            "is_published",
-            "ingredients",
-            "created_at",
-            "updated_at",
-        )
-        read_only_fields = ("id", "owner", "created_at", "updated_at")
-
-    def _save_ingredients(self, recipe, ingredients):
-        for data in ingredients:
-            ingredient, _ = Ingredient.objects.get_or_create(name=data["source_name"])
-            RecipeIngredient.objects.create(
-                recipe=recipe,
-                ingredient=ingredient,
-                **data,
+    def to_domain_attributes(self):
+        attributes = dict(self.validated_data)
+        if "ingredients" in attributes:
+            attributes["ingredients"] = tuple(
+                RecipeIngredientInputSerializer.to_domain(item)
+                for item in attributes["ingredients"]
             )
-
-    @transaction.atomic
-    def create(self, validated_data):
-        ingredients = validated_data.pop("recipe_ingredients", [])
-        recipe = Recipe.objects.create(**validated_data)
-        self._save_ingredients(recipe, ingredients)
-        return recipe
-
-    @transaction.atomic
-    def update(self, instance, validated_data):
-        ingredients = validated_data.pop("recipe_ingredients", None)
-        for attr, value in validated_data.items():
-            setattr(instance, attr, value)
-        instance.save()
-        if ingredients is not None:
-            instance.recipe_ingredients.all().delete()
-            self._save_ingredients(instance, ingredients)
-        return instance
+        return attributes
 
 
-class ShoppingListItemSerializer(serializers.ModelSerializer):
-    ingredient_name = serializers.CharField(
-        source="ingredient.name",
-        read_only=True,
-        allow_null=True,
-    )
-
-    class Meta:
-        model = ShoppingListItem
-        fields = (
-            "id",
-            "name",
-            "ingredient_name",
-            "quantity",
-            "unit",
-            "note",
-            "is_checked",
-        )
-        read_only_fields = fields
+class RecipeIngredientOutputSerializer(serializers.Serializer):
+    id = serializers.IntegerField(read_only=True)
+    name = serializers.CharField(source="source_name", read_only=True)
+    ingredient_name = serializers.CharField(read_only=True, allow_null=True)
+    quantity = QuantityStringField(read_only=True, allow_null=True)
+    unit = serializers.CharField(read_only=True)
+    note = serializers.CharField(read_only=True)
 
 
-class ShoppingListSerializer(serializers.ModelSerializer):
+class RecipeSerializer(serializers.Serializer):
+    id = serializers.IntegerField(read_only=True)
+    owner = serializers.CharField(source="owner_username", read_only=True)
+    title = serializers.CharField(read_only=True)
+    description = serializers.CharField(read_only=True)
+    instructions = serializers.CharField(read_only=True)
+    servings = serializers.IntegerField(read_only=True, allow_null=True)
+    source_url = serializers.CharField(read_only=True)
+    is_published = serializers.BooleanField(read_only=True)
+    ingredients = RecipeIngredientOutputSerializer(many=True, read_only=True)
+    created_at = serializers.DateTimeField(read_only=True)
+    updated_at = serializers.DateTimeField(read_only=True)
+
+
+class ShoppingListItemSerializer(serializers.Serializer):
+    id = serializers.IntegerField(read_only=True)
+    name = serializers.CharField(read_only=True)
+    ingredient_name = serializers.CharField(read_only=True, allow_null=True)
+    quantity = QuantityStringField(read_only=True, allow_null=True)
+    unit = serializers.CharField(read_only=True)
+    note = serializers.CharField(read_only=True)
+    is_checked = serializers.BooleanField(read_only=True)
+
+
+class ShoppingListSerializer(serializers.Serializer):
+    id = serializers.IntegerField(read_only=True)
+    name = serializers.CharField(read_only=True)
+    created_at = serializers.DateTimeField(read_only=True)
     items = ShoppingListItemSerializer(many=True, read_only=True)
 
-    class Meta:
-        model = ShoppingList
-        fields = ("id", "name", "created_at", "items")
-        read_only_fields = fields
 
-
-class VisibleRecipeField(serializers.PrimaryKeyRelatedField):
-    def get_queryset(self):
-        queryset = super().get_queryset()
-        request = self.context.get("request")
-        if request and request.user.is_authenticated:
-            return queryset.filter(Q(is_published=True) | Q(owner=request.user))
-        return queryset.filter(is_published=True)
+class RecipeIdField(serializers.IntegerField):
+    def to_internal_value(self, data):
+        try:
+            return super().to_internal_value(data)
+        except serializers.ValidationError as exc:
+            if data is None:
+                raise
+            raise serializers.ValidationError(
+                f'Invalid pk "{data}" - object does not exist.',
+                code="does_not_exist",
+            ) from exc
 
 
 class RecipeSelectionSerializer(serializers.Serializer):
-    recipe_id = VisibleRecipeField(
-        source="recipe",
-        queryset=Recipe.objects.all(),
-    )
+    recipe_id = RecipeIdField()
     servings = serializers.IntegerField(min_value=1, allow_null=True, required=False)
 
 
