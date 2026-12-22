@@ -587,6 +587,20 @@ class ShoppingListItemTogglePageView(LoginRequiredMixin, View):
         return redirect("shopping-list-page", pk=list_pk)
 
 
+class RecipeDeleteView(LoginRequiredMixin, View):
+    def post(self, request, pk):
+        recipe = _editable_recipe(request, pk)
+        try:
+            recipe_use_cases().delete(recipe.id, request.user.id)
+        except RecipeNotFound as exc:
+            raise Http404("Рецепт не найден") from exc
+        except RecipePermissionDenied as exc:
+            raise PermissionDenied(str(exc)) from exc
+        remove_from_selection(request, recipe.id)
+        messages.success(request, f"Рецепт «{recipe.title}» удалён.")
+        return redirect("recipe-catalog")
+
+
 class RegisterView(CreateView):
     form_class = RegistrationForm
     template_name = "registration/register.html"
@@ -596,6 +610,28 @@ class RegisterView(CreateView):
         if request.user.is_authenticated:
             return redirect("home")
         return super().dispatch(request, *args, **kwargs)
+
+    def _next_url(self):
+        candidate = (
+            self.request.POST.get("next")
+            or self.request.GET.get("next", "")
+        ).strip()
+        if candidate and url_has_allowed_host_and_scheme(
+            candidate,
+            {self.request.get_host()},
+        ):
+            return candidate
+        return ""
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        next_url = self._next_url()
+        if next_url:
+            context["next"] = next_url
+        return context
+
+    def get_success_url(self):
+        return self._next_url() or str(self.success_url)
 
     def form_valid(self, form):
         response = super().form_valid(form)

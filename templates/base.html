@@ -11,7 +11,7 @@
     {% block extra_head %}{% endblock %}
 </head>
 <body class="d-flex flex-column min-vh-100">
-<nav class="navbar navbar-expand-lg navbar-dark bg-dark shadow-sm">
+<nav class="navbar navbar-expand-xl navbar-dark bg-dark shadow-sm">
     <div class="container">
         <a class="navbar-brand fw-semibold" href="{% url 'home' %}">
             <span aria-hidden="true">🛒</span> RecipeToCart
@@ -57,12 +57,12 @@
                 {% endif %}
             </ul>
 
-            <div class="d-flex flex-column flex-lg-row align-items-lg-center gap-2">
+            <div class="d-flex flex-column flex-xl-row align-items-xl-center gap-2">
                 {% if user.is_authenticated %}
                     <span class="navbar-text text-light">
                         Вы вошли как <strong>{{ user.get_username }}</strong>
                     </span>
-                    <form method="post" action="{% url 'logout' %}" class="d-grid d-lg-inline">
+                    <form method="post" action="{% url 'logout' %}" class="d-grid d-xl-inline">
                         {% csrf_token %}
                         <button type="submit" class="btn btn-outline-light btn-sm">Выйти</button>
                     </form>

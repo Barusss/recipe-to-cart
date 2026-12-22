@@ -37,6 +37,13 @@
         {% if is_owner %}
             <a href="{% url 'recipe-edit' recipe.id %}"
                class="btn btn-outline-secondary">Редактировать рецепт</a>
+            <form method="post" action="{% url 'recipe-delete' recipe.id %}"
+                  data-confirm="Удалить рецепт «{{ recipe.title }}»? Это действие нельзя отменить.">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-outline-danger">
+                    Удалить рецепт
+                </button>
+            </form>
         {% endif %}
     </div>
 </div>
