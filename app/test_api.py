@@ -272,8 +272,8 @@ class RecipeAPITests(APITestCase):
     def test_import_recipe_creates_private_draft(self, import_meal_mock):
         self.client.force_authenticate(self.owner)
         import_meal_mock.return_value = ProcessingRecipe(
-            title="Imported meal",
-            ingredients=(ProcessingIngredient("rice", Fraction(200), "г"),),
+            title="Teriyaki Chicken Casserole",
+            ingredients=(ProcessingIngredient("water", Fraction(200), "г"),),
             servings=None,
             source_url="https://www.themealdb.com/api/json/v1/1/lookup.php?i=123",
         )
@@ -286,6 +286,8 @@ class RecipeAPITests(APITestCase):
 
         self.assertEqual(response.status_code, 201, response.data)
         self.assertIsNone(response.data["servings"])
+        self.assertEqual(response.data["title"], "Курица терияки с рисом и овощами")
+        self.assertEqual(response.data["ingredients"][0]["name"], "вода")
         self.assertFalse(response.data["is_published"])
         self.assertEqual(response.data["ingredients"][0]["quantity"], "200.000")
         self.assertEqual(Recipe.objects.get(pk=response.data["id"]).owner, self.owner)
