@@ -11,18 +11,26 @@ from django.forms import formset_factory
 from django.http import Http404
 from django.shortcuts import redirect, render
 from django.urls import reverse, reverse_lazy
+from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views import View
 from django.views.generic import CreateView, TemplateView
 
 from app.application.errors import (
+    InvalidRecipeSelection,
+    InvalidShoppingRequest,
     RecipeNotFound,
     RecipePermissionDenied,
     RecipeSourceNotFound,
     RecipeSourceUnavailable,
+    ResourceNotFound,
+    ShoppingListNotFound,
 )
 from app.domain.recipes import RecipeIngredient as DomainRecipeIngredient
-from app.infrastructure.composition import recipe_use_cases
+from app.infrastructure.composition import (
+    recipe_use_cases,
+    shopping_list_use_cases,
+)
 from app.presentation import format_quantity
 from app.selection import (
     add_to_selection,
@@ -40,6 +48,7 @@ from .forms import (
     RecipeForm,
     RecipeIngredientForm,
     RegistrationForm,
+    ShoppingListForm,
 )
 
 
@@ -223,6 +232,9 @@ class SelectionView(TemplateView):
             {
                 "selected_items": selected_items,
                 "selected_count": len(selected_items),
+                "default_list_name": (
+                    f"Список покупок от {timezone.localtime():%d.%m.%Y}"
+                ),
             }
         )
         return context
@@ -451,6 +463,128 @@ class RecipeImportPageView(LoginRequiredMixin, View):
                 f"{reverse('recipe-edit', args=[recipe.id])}?imported=1"
             )
         return redirect("recipe-import-page")
+
+
+def _shopping_list_summary(shopping_list):
+    item_count = len(shopping_list.items)
+    checked_count = sum(
+        1 for item in shopping_list.items if item.is_checked
+    )
+    progress_percent = (
+        round(checked_count * 100 / item_count) if item_count else 0
+    )
+    return {
+        "shopping_list": shopping_list,
+        "item_count": item_count,
+        "checked_count": checked_count,
+        "progress_percent": progress_percent,
+    }
+
+
+class ShoppingListsPageView(LoginRequiredMixin, TemplateView):
+    template_name = "shopping_lists/index.html"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        lists = shopping_list_use_cases().list_owned(self.request.user.id)
+        context["shopping_lists"] = [
+            _shopping_list_summary(shopping_list) for shopping_list in lists
+        ]
+        return context
+
+
+class ShoppingListDetailPageView(LoginRequiredMixin, TemplateView):
+    template_name = "shopping_lists/detail.html"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        shopping_list = shopping_list_use_cases().get_owned(
+            self.kwargs["pk"],
+            self.request.user.id,
+        )
+        if shopping_list is None:
+            raise Http404("Список покупок не найден")
+        context.update(_shopping_list_summary(shopping_list))
+        return context
+
+
+class ShoppingListCreatePageView(LoginRequiredMixin, View):
+    def post(self, request):
+        selection = get_selection(request)
+        if not selection:
+            messages.error(
+                request,
+                "Сначала выберите хотя бы одно блюдо для списка покупок.",
+            )
+            return redirect("selection")
+        form = ShoppingListForm(request.POST)
+        if not form.is_valid():
+            messages.error(
+                request,
+                "Укажите название списка покупок длиной не более 200 символов.",
+            )
+            return redirect("selection")
+        selections = [
+            (item["recipe_id"], item.get("servings"))
+            for item in selection
+        ]
+        try:
+            shopping_list = shopping_list_use_cases().create_from_recipes(
+                owner_id=request.user.id,
+                name=form.cleaned_data["name"],
+                selections=selections,
+            )
+        except InvalidRecipeSelection:
+            messages.error(
+                request,
+                "Один из выбранных рецептов больше недоступен. "
+                "Проверьте выбор блюд.",
+            )
+            return redirect("selection")
+        except InvalidShoppingRequest as exc:
+            messages.error(
+                request,
+                f"Не удалось сформировать список покупок: {exc}",
+            )
+            return redirect("selection")
+        except ValueError as exc:
+            messages.error(
+                request,
+                f"Не удалось сформировать список покупок: {exc}",
+            )
+            return redirect("selection")
+        save_selection(request, [])
+        messages.success(
+            request,
+            f"Список покупок «{shopping_list.name}» сформирован.",
+        )
+        return redirect("shopping-list-page", pk=shopping_list.id)
+
+
+class ShoppingListDeletePageView(LoginRequiredMixin, View):
+    def post(self, request, pk):
+        try:
+            shopping_list_use_cases().delete(pk, request.user.id)
+        except ShoppingListNotFound as exc:
+            raise Http404("Список покупок не найден") from exc
+        messages.success(request, "Список покупок удалён.")
+        return redirect("shopping-lists-page")
+
+
+class ShoppingListItemTogglePageView(LoginRequiredMixin, View):
+    def post(self, request, list_pk, item_pk):
+        is_checked = request.POST.get("is_checked") == "on"
+        try:
+            shopping_list_use_cases().set_item_checked(
+                shopping_list_id=list_pk,
+                item_id=item_pk,
+                owner_id=request.user.id,
+                is_checked=is_checked,
+            )
+        except (ResourceNotFound, ShoppingListNotFound) as exc:
+            raise Http404("Позиция списка покупок не найдена") from exc
+        messages.success(request, "Отметка о покупке обновлена.")
+        return redirect("shopping-list-page", pk=list_pk)
 
 
 class RegisterView(CreateView):

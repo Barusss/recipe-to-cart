@@ -14,6 +14,11 @@ from .web_views import (
     SelectionRemoveView,
     SelectionUpdateView,
     SelectionView,
+    ShoppingListCreatePageView,
+    ShoppingListDeletePageView,
+    ShoppingListDetailPageView,
+    ShoppingListItemTogglePageView,
+    ShoppingListsPageView,
 )
 
 
@@ -34,6 +39,31 @@ urlpatterns = [
         "selection/update/<int:pk>/",
         SelectionUpdateView.as_view(),
         name="selection-update",
+    ),
+    path(
+        "shopping-lists/",
+        ShoppingListsPageView.as_view(),
+        name="shopping-lists-page",
+    ),
+    path(
+        "shopping-lists/create/",
+        ShoppingListCreatePageView.as_view(),
+        name="shopping-list-create-page",
+    ),
+    path(
+        "shopping-lists/<int:pk>/",
+        ShoppingListDetailPageView.as_view(),
+        name="shopping-list-page",
+    ),
+    path(
+        "shopping-lists/<int:pk>/delete/",
+        ShoppingListDeletePageView.as_view(),
+        name="shopping-list-delete-page",
+    ),
+    path(
+        "shopping-lists/<int:list_pk>/items/<int:item_pk>/toggle/",
+        ShoppingListItemTogglePageView.as_view(),
+        name="shopping-list-item-toggle-page",
     ),
     path("recipes/", RecipeCatalogView.as_view(), name="recipe-catalog"),
     path("recipes/new/", RecipeCreateView.as_view(), name="recipe-create"),

@@ -97,8 +97,15 @@
                     </p>
 
                     {% if user.is_authenticated %}
-                        <form method="post" action="/shopping-lists/create/">
+                        <form method="post" action="{% url 'shopping-list-create-page' %}">
                             {% csrf_token %}
+                            <label for="list-name" class="form-label small fw-semibold">
+                                Название списка покупок
+                            </label>
+                            <input type="text" class="form-control mb-3"
+                                   id="list-name" name="name" maxlength="200" required
+                                   value="{{ default_list_name }}"
+                                   placeholder="Например, Покупки на неделю">
                             <button type="submit" class="btn btn-warning w-100">
                                 Сформировать список покупок
                             </button>
