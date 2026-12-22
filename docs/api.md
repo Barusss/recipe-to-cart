@@ -128,7 +128,7 @@
 
 ### Дополнительные русскоязычные источники
 
-Импорт Gustivela (CC0, состав, порции, инструкции; источник сохраняется):
+Импорт Gustivela (Selenium → DOM → JSON-LD; CC0, состав, порции, инструкции; источник сохраняется):
 
 ```json
 {"source":"gustivela","source_id":"salata-proaspata-de-spanac-cu-mere-crocante-si-nuci"}

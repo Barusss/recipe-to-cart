@@ -73,9 +73,9 @@ if results:
 
 См. [пилот внешних источников](source-pilot.md). Адаптер работает с одним списком ингредиентов; живая проверка одной страницы прошла в GitHub Actions. Публичный API пока не подключён: нужна более широкая проверка и согласование атрибуции.
 
-## Экспериментальный импорт через Selenium
+## Импорт через Selenium
 
-Добавлены два отдельных браузерных адаптера: OpenStove и Public Domain Recipes. Существующий контракт `RecipeForShopping` сохранён. Установка Selenium необязательна; запуск, результаты и ограничения описаны в [browser-parsing.md](browser-parsing.md).
+Gustivela импортируется через Selenium в рабочем API. OpenStove и Public Domain Recipes остаются диагностическими адаптерами. Существующий контракт `RecipeForShopping` сохранён. Для доменных тестов Selenium не требуется; запуск, результаты и ограничения описаны в [browser-parsing.md](browser-parsing.md).
 
 ## Проверка
 
