@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% load static recipe_tags %}
+
+{% block title %}{{ shopping_list.name }} — Список покупок{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-start gap-3 mb-4">
+    <div>
+        <a href="{% url 'shopping-lists-page' %}" class="link-secondary text-decoration-none">
+            ← Все списки покупок
+        </a>
+        <h1 class="h2 mt-2 mb-1">{{ shopping_list.name }}</h1>
+        <p class="text-secondary mb-0">
+            Создан: {{ shopping_list.created_at|date:"d.m.Y H:i" }}
+        </p>
+    </div>
+    <div class="d-flex flex-wrap gap-2 align-self-start">
+        <a class="btn btn-outline-secondary" href="{% url 'selection' %}">К выбору блюд</a>
+        <form method="post"
+              action="{% url 'shopping-list-delete-page' shopping_list.id %}"
+              data-confirm="Удалить список «{{ shopping_list.name }}»? Это действие нельзя отменить.">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-outline-danger">Удалить список</button>
+        </form>
+    </div>
+</div>
+
+<div id="shopping-list-detail"
+     class="card border-0 shadow-sm mb-4"
+     data-checked="{{ checked_count }}"
+     data-total="{{ item_count }}">
+    <div class="d-none">{% csrf_token %}</div>
+    <div class="card-body">
+        <div class="d-flex flex-wrap justify-content-between gap-2 mb-2">
+            <span class="fw-semibold">Прогресс покупок</span>
+            <span class="text-secondary">
+                Куплено: <strong id="shopping-checked-count">{{ checked_count }}</strong>
+                из <strong id="shopping-total-count">{{ item_count }}</strong>
+            </span>
+        </div>
+        <div class="progress" role="progressbar"
+             aria-label="Куплено продуктов"
+             aria-valuenow="{{ progress_percent }}"
+             aria-valuemin="0" aria-valuemax="100"
+             style="height: 0.75rem">
+            <div id="shopping-progress-bar"
+                 class="progress-bar bg-success"
+                 style="width: {{ progress_percent }}%"></div>
+        </div>
+    </div>
+</div>
+
+<div id="shopping-list-status" class="alert alert-danger d-none" role="alert"></div>
+
+{% if shopping_list.items %}
+    <div class="card border-0 shadow-sm">
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th scope="col">Куплено</th>
+                        <th scope="col">Продукт</th>
+                        <th scope="col" class="text-end">Количество</th>
+                        <th scope="col">Ед. изм.</th>
+                        <th scope="col">Примечание</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in shopping_list.items %}
+                        <tr class="shopping-item-row{% if item.is_checked %} table-success{% endif %}">
+                            <td>
+                                <form method="post"
+                                      action="{% url 'shopping-list-item-toggle-page' shopping_list.id item.id %}"
+                                      class="shopping-item-form d-flex align-items-center gap-2"
+                                      data-api-url="{% url 'shopping-list-item' list_pk=shopping_list.id item_pk=item.id %}">
+                                    {% csrf_token %}
+                                    <div class="form-check m-0">
+                                        <input class="form-check-input shopping-item-check"
+                                               type="checkbox" name="is_checked"
+                                               id="item-check-{{ item.id }}"
+                                               {% if item.is_checked %}checked{% endif %}>
+                                        <label class="form-check-label visually-hidden"
+                                               for="item-check-{{ item.id }}">Куплено</label>
+                                    </div>
+                                    <button type="submit"
+                                            class="btn btn-sm btn-outline-secondary shopping-item-submit">
+                                        Сохранить
+                                    </button>
+                                </form>
+                            </td>
+                            <td class="shopping-item-name{% if item.is_checked %} text-decoration-line-through text-secondary{% endif %}">
+                                {{ item.name }}
+                            </td>
+                            <td class="text-end text-nowrap">
+                                {% if item.quantity %}
+                                    {{ item.quantity|format_quantity }}
+                                {% else %}
+                                    —
+                                {% endif %}
+                            </td>
+                            <td>{{ item.unit|default:"—" }}</td>
+                            <td>{{ item.note }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+{% else %}
+    <div class="alert alert-info" role="status">
+        В этом списке пока нет продуктов. Добавьте блюда с ингредиентами
+        и сформируйте список заново.
+    </div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/shopping_list.js' %}" defer></script>
+{% endblock %}

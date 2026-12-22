@@ -9,10 +9,10 @@ from .django_repositories import (
 from .mealdb_importer import TheMealDBImporter
 
 
-def recipe_use_cases() -> RecipeUseCases:
+def recipe_use_cases(importer=None) -> RecipeUseCases:
     return RecipeUseCases(
         recipes=DjangoRecipeRepository(),
-        importer=TheMealDBImporter(),
+        importer=importer if importer is not None else TheMealDBImporter(),
     )
 
 

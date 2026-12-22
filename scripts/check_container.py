@@ -14,7 +14,7 @@ CREDENTIALS = {
 LIST_NAME = "Container smoke list"
 
 
-def request(client, path, status=200, data=None, csrf=None, method=None):
+def request(client, path, status=200, data=None, csrf=None, method=None, timeout=15):
     headers = {"Accept": "application/json"}
     body = None
     if data is not None:
@@ -23,7 +23,7 @@ def request(client, path, status=200, data=None, csrf=None, method=None):
     if csrf is not None:
         headers["X-CSRFToken"] = csrf
     req = Request(BASE_URL + path, data=body, headers=headers, method=method)
-    with client.open(req, timeout=15) as response:
+    with client.open(req, timeout=timeout) as response:
         if response.status != status:
             raise RuntimeError(f"{path}: HTTP {response.status}, expected {status}")
         raw = response.read()

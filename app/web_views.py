@@ -1,3 +1,4 @@
+import re
 from fractions import Fraction
 
 from django.contrib import messages
@@ -9,20 +10,45 @@ from django.core.exceptions import PermissionDenied
 from django.forms import formset_factory
 from django.http import Http404
 from django.shortcuts import redirect, render
-from django.urls import reverse_lazy
+from django.urls import reverse, reverse_lazy
+from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views import View
 from django.views.generic import CreateView, TemplateView
 
-from app.application.errors import RecipeNotFound, RecipePermissionDenied
+from app.application.errors import (
+    InvalidRecipeSelection,
+    InvalidShoppingRequest,
+    RecipeNotFound,
+    RecipePermissionDenied,
+    RecipeSourceNotFound,
+    RecipeSourceUnavailable,
+    ResourceNotFound,
+    ShoppingListNotFound,
+)
 from app.domain.recipes import RecipeIngredient as DomainRecipeIngredient
-from app.infrastructure.composition import recipe_use_cases
+from app.infrastructure.composition import (
+    recipe_use_cases,
+    shopping_list_use_cases,
+)
 from app.presentation import format_quantity
+from app.selection import (
+    add_to_selection,
+    get_selection,
+    remove_from_selection,
+    save_selection,
+    selection_ids,
+    set_selection_servings,
+)
+from app.services.mealdb import API_URL as MEALDB_API_URL, search_meals
+from app.services.recipe_parser import RecipeParseError
 
 from .forms import (
     LoginForm,
     RecipeForm,
     RecipeIngredientForm,
     RegistrationForm,
+    ShoppingListForm,
 )
 
 
@@ -145,6 +171,7 @@ class RecipeCatalogView(TemplateView):
                 "recipes": recipes,
                 "query": query,
                 "recipe_count": len(recipes),
+                "selected_ids": selection_ids(self.request),
             }
         )
         return context
@@ -163,9 +190,122 @@ class RecipeDetailView(TemplateView):
                     self.request.user.is_authenticated
                     and recipe.owner_id == self.request.user.id
                 ),
+                "in_selection": recipe.id in selection_ids(self.request),
             }
         )
         return context
+
+
+class SelectionView(TemplateView):
+    template_name = "selection/index.html"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        owner_id = _current_owner_id(self.request)
+        visible = {
+            recipe.id: recipe
+            for recipe in recipe_use_cases().list_visible(owner_id)
+        }
+        stored = get_selection(self.request)
+        selected_items = []
+        for item in stored:
+            recipe = visible.get(item["recipe_id"])
+            if recipe is not None:
+                selected_items.append(
+                    {
+                        "recipe": recipe,
+                        "servings": item["servings"],
+                    }
+                )
+        if len(selected_items) != len(stored):
+            save_selection(
+                self.request,
+                [
+                    {
+                        "recipe_id": entry["recipe"].id,
+                        "servings": entry["servings"],
+                    }
+                    for entry in selected_items
+                ],
+            )
+        context.update(
+            {
+                "selected_items": selected_items,
+                "selected_count": len(selected_items),
+                "default_list_name": (
+                    f"Список покупок от {timezone.localtime():%d.%m.%Y}"
+                ),
+            }
+        )
+        return context
+
+
+class SelectionAddView(View):
+    def post(self, request, pk):
+        recipe = _visible_recipe(request, pk)
+        try:
+            added = add_to_selection(request, recipe)
+        except ValueError as exc:
+            messages.error(request, str(exc))
+        else:
+            if added:
+                messages.success(
+                    request,
+                    f"Блюдо «{recipe.title}» добавлено в выбор.",
+                )
+            else:
+                messages.info(
+                    request,
+                    f"Блюдо «{recipe.title}» уже есть в выборе.",
+                )
+        next_url = request.POST.get("next", "").strip()
+        if next_url and url_has_allowed_host_and_scheme(
+            next_url,
+            {request.get_host()},
+        ):
+            return redirect(next_url)
+        return redirect("recipe-catalog")
+
+
+class SelectionRemoveView(View):
+    def post(self, request, pk):
+        remove_from_selection(request, pk)
+        messages.info(request, "Блюдо удалено из выбора.")
+        return redirect("selection")
+
+
+class SelectionUpdateView(View):
+    def post(self, request, pk):
+        recipe = _visible_recipe(request, pk)
+        raw_value = request.POST.get("servings", "").strip()
+        servings = None
+        if raw_value:
+            try:
+                servings = int(raw_value)
+            except ValueError:
+                messages.error(
+                    request,
+                    "Количество порций должно быть целым числом.",
+                )
+                return redirect("selection")
+            if servings <= 0 or servings > 32767:
+                messages.error(
+                    request,
+                    "Количество порций должно быть числом от 1 до 32767.",
+                )
+                return redirect("selection")
+        if recipe.servings is None and servings is not None:
+            messages.error(
+                request,
+                "У этого рецепта не указано исходное количество порций. "
+                "Отредактируйте рецепт или оставьте поле пустым.",
+            )
+            return redirect("selection")
+        if not set_selection_servings(request, pk, servings):
+            messages.error(request, "Блюдо не найдено в выборе.")
+        else:
+            messages.success(request, "Количество порций обновлено.")
+        return redirect("selection")
 
 
 class RecipeCreateView(LoginRequiredMixin, View):
@@ -249,8 +389,216 @@ class RecipeEditView(LoginRequiredMixin, View):
                 "formset": formset,
                 "recipe": recipe,
                 "is_edit": True,
+                "imported": request.GET.get("imported") == "1",
             },
         )
+
+
+class RecipeImportPageView(LoginRequiredMixin, View):
+    template_name = "recipes/import.html"
+
+    def get(self, request):
+        query = request.GET.get("q", "").strip()
+        results = None
+        search_error = ""
+        if query:
+            try:
+                meals = search_meals(query)
+            except RecipeParseError:
+                search_error = (
+                    "Не удалось выполнить поиск в TheMealDB. "
+                    "Попробуйте ещё раз позже."
+                )
+            except ValueError:
+                search_error = "Введите запрос длиной от 1 до 100 символов."
+            else:
+                results = [
+                    {
+                        "meal_id": meal.meal_id,
+                        "title": meal.title,
+                        "source_url": MEALDB_API_URL + meal.meal_id,
+                    }
+                    for meal in meals
+                ]
+        return render(
+            request,
+            self.template_name,
+            {
+                "query": query,
+                "results": results,
+                "search_error": search_error,
+                "edit_url_template": reverse(
+                    "recipe-edit",
+                    args=[0],
+                ).replace("/0/", "/__id__/"),
+            },
+        )
+
+    def post(self, request):
+        meal_id = request.POST.get("meal_id", "").strip()
+        if not re.fullmatch(r"[0-9]{1,12}", meal_id):
+            messages.error(request, "Некорректный идентификатор рецепта TheMealDB.")
+            return redirect("recipe-import-page")
+        try:
+            recipe = recipe_use_cases().import_by_meal_id(
+                request.user.id,
+                meal_id,
+            )
+        except RecipeSourceNotFound:
+            messages.error(request, "Рецепт не найден в TheMealDB.")
+        except RecipeSourceUnavailable as exc:
+            messages.error(
+                request,
+                f"Не удалось импортировать рецепт из TheMealDB: {exc}",
+            )
+        except ValueError as exc:
+            messages.error(request, f"Не удалось импортировать рецепт: {exc}")
+        else:
+            messages.success(
+                request,
+                "Рецепт импортирован как черновик. Проверьте ингредиенты "
+                "и количество порций перед публикацией.",
+            )
+            return redirect(
+                f"{reverse('recipe-edit', args=[recipe.id])}?imported=1"
+            )
+        return redirect("recipe-import-page")
+
+
+def _shopping_list_summary(shopping_list):
+    item_count = len(shopping_list.items)
+    checked_count = sum(
+        1 for item in shopping_list.items if item.is_checked
+    )
+    progress_percent = (
+        round(checked_count * 100 / item_count) if item_count else 0
+    )
+    return {
+        "shopping_list": shopping_list,
+        "item_count": item_count,
+        "checked_count": checked_count,
+        "progress_percent": progress_percent,
+    }
+
+
+class ShoppingListsPageView(LoginRequiredMixin, TemplateView):
+    template_name = "shopping_lists/index.html"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        lists = shopping_list_use_cases().list_owned(self.request.user.id)
+        context["shopping_lists"] = [
+            _shopping_list_summary(shopping_list) for shopping_list in lists
+        ]
+        return context
+
+
+class ShoppingListDetailPageView(LoginRequiredMixin, TemplateView):
+    template_name = "shopping_lists/detail.html"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        shopping_list = shopping_list_use_cases().get_owned(
+            self.kwargs["pk"],
+            self.request.user.id,
+        )
+        if shopping_list is None:
+            raise Http404("Список покупок не найден")
+        context.update(_shopping_list_summary(shopping_list))
+        return context
+
+
+class ShoppingListCreatePageView(LoginRequiredMixin, View):
+    def post(self, request):
+        selection = get_selection(request)
+        if not selection:
+            messages.error(
+                request,
+                "Сначала выберите хотя бы одно блюдо для списка покупок.",
+            )
+            return redirect("selection")
+        form = ShoppingListForm(request.POST)
+        if not form.is_valid():
+            messages.error(
+                request,
+                "Укажите название списка покупок длиной не более 200 символов.",
+            )
+            return redirect("selection")
+        selections = [
+            (item["recipe_id"], item.get("servings"))
+            for item in selection
+        ]
+        try:
+            shopping_list = shopping_list_use_cases().create_from_recipes(
+                owner_id=request.user.id,
+                name=form.cleaned_data["name"],
+                selections=selections,
+            )
+        except InvalidRecipeSelection:
+            messages.error(
+                request,
+                "Один из выбранных рецептов больше недоступен. "
+                "Проверьте выбор блюд.",
+            )
+            return redirect("selection")
+        except InvalidShoppingRequest as exc:
+            messages.error(
+                request,
+                f"Не удалось сформировать список покупок: {exc}",
+            )
+            return redirect("selection")
+        except ValueError as exc:
+            messages.error(
+                request,
+                f"Не удалось сформировать список покупок: {exc}",
+            )
+            return redirect("selection")
+        save_selection(request, [])
+        messages.success(
+            request,
+            f"Список покупок «{shopping_list.name}» сформирован.",
+        )
+        return redirect("shopping-list-page", pk=shopping_list.id)
+
+
+class ShoppingListDeletePageView(LoginRequiredMixin, View):
+    def post(self, request, pk):
+        try:
+            shopping_list_use_cases().delete(pk, request.user.id)
+        except ShoppingListNotFound as exc:
+            raise Http404("Список покупок не найден") from exc
+        messages.success(request, "Список покупок удалён.")
+        return redirect("shopping-lists-page")
+
+
+class ShoppingListItemTogglePageView(LoginRequiredMixin, View):
+    def post(self, request, list_pk, item_pk):
+        is_checked = request.POST.get("is_checked") == "on"
+        try:
+            shopping_list_use_cases().set_item_checked(
+                shopping_list_id=list_pk,
+                item_id=item_pk,
+                owner_id=request.user.id,
+                is_checked=is_checked,
+            )
+        except (ResourceNotFound, ShoppingListNotFound) as exc:
+            raise Http404("Позиция списка покупок не найдена") from exc
+        messages.success(request, "Отметка о покупке обновлена.")
+        return redirect("shopping-list-page", pk=list_pk)
+
+
+class RecipeDeleteView(LoginRequiredMixin, View):
+    def post(self, request, pk):
+        recipe = _editable_recipe(request, pk)
+        try:
+            recipe_use_cases().delete(recipe.id, request.user.id)
+        except RecipeNotFound as exc:
+            raise Http404("Рецепт не найден") from exc
+        except RecipePermissionDenied as exc:
+            raise PermissionDenied(str(exc)) from exc
+        remove_from_selection(request, recipe.id)
+        messages.success(request, f"Рецепт «{recipe.title}» удалён.")
+        return redirect("recipe-catalog")
 
 
 class RegisterView(CreateView):
@@ -262,6 +610,28 @@ class RegisterView(CreateView):
         if request.user.is_authenticated:
             return redirect("home")
         return super().dispatch(request, *args, **kwargs)
+
+    def _next_url(self):
+        candidate = (
+            self.request.POST.get("next")
+            or self.request.GET.get("next", "")
+        ).strip()
+        if candidate and url_has_allowed_host_and_scheme(
+            candidate,
+            {self.request.get_host()},
+        ):
+            return candidate
+        return ""
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        next_url = self._next_url()
+        if next_url:
+            context["next"] = next_url
+        return context
+
+    def get_success_url(self):
+        return self._next_url() or str(self.success_url)
 
     def form_valid(self, form):
         response = super().form_valid(form)

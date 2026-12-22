@@ -94,3 +94,23 @@ class WikibooksTests(unittest.TestCase):
             response.read.return_value = raw
             with self.subTest(size=len(raw)), self.assertRaises(RecipeParseError):
                 import_wikibooks("Тест")
+
+    def test_explicit_variant_and_ordered_ingredients(self):
+        html = """
+        <table><tr><th>Порций:</th><td>4</td></tr></table>
+        <h2>Сырники 1</h2><h3>Состав</h3>
+        <ol><li>500 г творога</li><li>1 яйцо</li></ol>
+        <h3>Приготовление</h3><p>Смешать.</p>
+        <h2>Сырники 2</h2><h3>Состав</h3>
+        <ul><li>200 г муки</li></ul>
+        """
+        with self.assertRaises(RecipeParseError):
+            parse_wikibooks_response(page(html))
+        recipe = parse_wikibooks_response(page(html), "Сырники 1")
+        self.assertEqual(recipe.ingredients, (
+            Ingredient("творог", Fraction(500), "г"),
+            Ingredient("яйцо", Fraction(1), "шт"),
+        ))
+        self.assertIsNone(recipe.servings)
+        with self.assertRaises(RecipeParseError):
+            parse_wikibooks_response(page(html), "Несуществующий")

@@ -5,7 +5,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-COPY requirements.txt requirements-processing.txt ./
+COPY requirements.txt requirements-processing.txt requirements-browser.txt ./
 RUN pip install --no-cache-dir -r requirements.txt \
     && groupadd --system app \
     && useradd --system --gid app --no-create-home app \
@@ -21,4 +21,4 @@ USER app
 RUN DJANGO_DEBUG=1 python manage.py collectstatic --noinput
 
 EXPOSE 8000
-CMD ["sh", "-c", "python manage.py migrate --noinput && exec gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 2 --access-logfile - --error-logfile -"]
+CMD ["sh", "-c", "python manage.py migrate --noinput && exec gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 2 --timeout 120 --access-logfile - --error-logfile -"]

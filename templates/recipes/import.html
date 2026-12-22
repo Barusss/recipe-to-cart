@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Импорт рецептов — RecipeToCart{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-start gap-3 mb-4">
+    <div>
+        <h1 class="h2 mb-2">Импорт рецептов из TheMealDB</h1>
+        <p class="text-secondary mb-0">
+            Найдите блюдо во внешнем источнике и импортируйте его как черновик.
+            После импорта можно проверить ингредиенты и количество порций
+            и только затем опубликовать рецепт.
+        </p>
+    </div>
+    <a class="btn btn-outline-secondary align-self-start" href="{% url 'recipe-catalog' %}">
+        ← В каталог
+    </a>
+</div>
+
+<div class="alert alert-info" role="note">
+    TheMealDB содержит рецепты на английском языке. В каталог RecipeToCart
+    импортируются только рецепты с проверенным русским переводом; если перевода
+    ещё нет, появится сообщение об ошибке.
+</div>
+
+<div id="import-app"
+     data-search-url="{% url 'recipe-source-search' %}"
+     data-import-url="{% url 'recipe-import' %}"
+     data-edit-url-template="{{ edit_url_template }}">
+    <div class="d-none">{% csrf_token %}</div>
+
+    <form method="get" action="{% url 'recipe-import-page' %}"
+          id="import-search-form" class="card border-0 shadow-sm mb-4">
+        <div class="card-body">
+            <label for="import-query" class="form-label fw-semibold">
+                Поиск в TheMealDB
+            </label>
+            <div class="input-group input-group-lg">
+                <input type="search" class="form-control" id="import-query" name="q"
+                       value="{{ query }}" maxlength="100" required
+                       placeholder="Например, Arrabiata или Teriyaki"
+                       autocomplete="off">
+                <button type="submit" class="btn btn-warning px-4" id="import-search-button">
+                    Найти
+                </button>
+            </div>
+            <div class="form-text">
+                Введите название блюда на английском языке, например Arrabiata.
+            </div>
+        </div>
+    </form>
+
+    <div id="import-loading" class="alert alert-info d-none" role="status" aria-live="polite">
+        <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+        <span id="import-loading-text">Ищем рецепты в TheMealDB...</span>
+    </div>
+
+    <div id="import-error" class="alert alert-danger d-none" role="alert"></div>
+    <div id="import-no-results" class="alert alert-info d-none" role="status">
+        По вашему запросу ничего не найдено. Попробуйте другое название блюда
+        или проверьте написание.
+    </div>
+
+    {% if search_error %}
+        <div class="alert alert-danger" role="alert">{{ search_error }}</div>
+    {% endif %}
+
+    <div id="import-results">
+        {% if results is not None %}
+            {% if results %}
+                <p class="text-secondary">
+                    Найдено рецептов: <strong>{{ results|length }}</strong>
+                </p>
+                <div class="list-group shadow-sm">
+                    {% for result in results %}
+                        <div class="list-group-item d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2">
+                            <div>
+                                <h2 class="h6 mb-1">{{ result.title }}</h2>
+                                <span class="small text-secondary">
+                                    TheMealDB · ID {{ result.meal_id }}
+                                </span>
+                            </div>
+                            <form method="post" action="{% url 'recipe-import-page' %}"
+                                  class="import-result-form">
+                                {% csrf_token %}
+                                <input type="hidden" name="meal_id" value="{{ result.meal_id }}">
+                                <button type="submit" class="btn btn-outline-primary btn-sm">
+                                    Импортировать
+                                </button>
+                            </form>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <div class="alert alert-info" role="status">
+                    По запросу «<strong>{{ query }}</strong>» ничего не найдено.
+                    Попробуйте другое название блюда или проверьте написание.
+                </div>
+            {% endif %}
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/recipe_import.js' %}" defer></script>
+{% endblock %}

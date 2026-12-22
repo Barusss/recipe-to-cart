@@ -14,6 +14,16 @@ class Ingredient:
 
 NAME_ALIASES = {
     "муки": "мука",
+    "творога": "творог",
+    "манной крупы": "манная крупа",
+    "слив. масла": "сливочное масло",
+    "слив. масло": "сливочное масло",
+    "лук красный": "красный лук",
+    "горошек зеленый": "зеленый горошек",
+    "масло сливочное": "сливочное масло",
+    "масло растительное": "растительное масло",
+    "свеклы": "свекла",
+    "кефира": "кефир",
     "мука пшеничная": "пшеничная мука",
     "пшеничной муки": "пшеничная мука",
     "сахара": "сахар",
@@ -64,10 +74,14 @@ for aliases, unit, factor in (
     (("leaf", "leaves", "лист", "листа", "листьев"), "лист", 1),
     (("мл", "ml", "миллилитр", "миллилитров", "миллилитра"), "мл", 1),
     (("л", "l", "литр", "литра", "литров"), "мл", 1000),
-    (("шт", "штука", "штуки", "штук", "pcs"), "шт", 1),
-    (("ст. л.", "ст л", "ст.л.", "ст.л", "столовая ложка",
+    (("щепотка", "щепотки", "щепоток", "pinch"), "щепотка", 1),
+    (("веточка", "веточки", "веточек", "sprig"), "веточка", 1),
+    (("ломтик", "ломтика", "ломтиков", "slice"), "ломтик", 1),
+    (("чашка", "чашки", "чашек"), "чашка", 1),
+    (("шт", "штука", "штуки", "штук", "pcs", "piece"), "шт", 1),
+    (("ст. л.", "ст. ложки", "ст. ложка", "ст л", "ст.л.", "ст.л", "столовая ложка",
       "столовые ложки", "столовых ложек", "tbsp"), "ст. л.", 1),
-    (("ч. л.", "ч л", "ч.л.", "ч.л", "чайная ложка",
+    (("ч. л.", "ч. ложки", "ч. ложка", "чайной ложки", "ч л", "ч.л.", "ч.л", "чайная ложка",
       "чайные ложки", "чайных ложек", "tsp"), "ч. л.", 1),
 ):
     for alias in aliases:
@@ -136,10 +150,16 @@ def parse_ingredient(line: str) -> Ingredient:
         return Ingredient(normalize_name(line), note=line)
     unknown = UNKNOWN.search(text)
     if unknown:
-        name = normalize_name(text[:unknown.start()])
+        name = normalize_name(text[:unknown.start()].rstrip(" (—–-:"))
         if name and not any(char.isdigit() for char in name):
             return Ingredient(name, note=line)
         return Ingredient(normalize_name(line), note=line)
+    # A trailing clarification is retained separately, not silently discarded.
+    note = ""
+    if trailing := re.fullmatch(r"(.+?)\s+\(([^()]+)\)", text):
+        candidate = trailing[1]
+        if PREFIX.fullmatch(candidate) or SUFFIX.fullmatch(candidate):
+            text, note = candidate, trailing[2]
     match = PREFIX.fullmatch(text) or SUFFIX.fullmatch(text)
     if match is None:
         match = COUNT.fullmatch(text) or COUNT_SUFFIX.fullmatch(text)
@@ -151,7 +171,7 @@ def parse_ingredient(line: str) -> Ingredient:
         try:
             return normalize_ingredient(Ingredient(
                 match["name"], parse_number(match["amount"]),
-                match.groupdict().get("unit", "шт"),
+                match.groupdict().get("unit", "шт"), note,
             ))
         except (ValueError, ZeroDivisionError):
             pass
