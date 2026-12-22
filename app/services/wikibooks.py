@@ -88,7 +88,7 @@ def parse_wikibooks_response(payload: dict, variant: str = "") -> RecipeForShopp
     source_url = f"https://ru.wikibooks.org/w/index.php?oldid={revision}"
     recipe_title = title.split(":", 1)[1].strip()
     if variant:
-        recipe_title += f" ({clean(variant)})"
+        recipe_title = " ".join(variant.split()) if clean(variant).startswith(clean(recipe_title)) else f"{recipe_title} ({variant.strip()})"
     return RecipeForShopping(
         recipe_title,
         tuple(parse_ingredient(line) for line in lines),

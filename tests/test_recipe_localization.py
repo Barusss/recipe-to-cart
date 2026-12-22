@@ -35,3 +35,9 @@ class LocalizationTests(unittest.TestCase):
             with self.subTest(title=title, ingredient=ingredient):
                 with self.assertRaises(RecipeParseError):
                     localize_meal(RecipeForShopping(title, (ingredient,), None))
+
+    def test_quantity_with_qualifier_is_retained_and_not_merged(self):
+        from app.domain.ingredients import parse_ingredient
+        self.assertEqual(parse_ingredient("картофель: 500 г. (хороший для варки)"),
+                         Ingredient("картофель", Fraction(500), "г", "хороший для варки"))
+        self.assertEqual(parse_ingredient("соль (по желанию)").name, "соль")
