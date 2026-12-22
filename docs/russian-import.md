@@ -27,3 +27,21 @@ CI также запускает PostgreSQL и Docker Compose, проверяе�
 англоязычные адаптеры остаются исследовательскими и не записывают данные в БД.
 
 HTTP-примеры и варианты рецептов: [API](api.md).
+
+## Дополнительные источники
+
+- [Gustivela](https://gustivela.com/ru/recipes/): HTTP + JSON-LD, CC0 по
+  [декларации источника](https://gustivela.com/ru/cc0/); проверка robots.txt
+  перед загрузкой; Selenium — отдельное подтверждение DOM на двух карточках.
+- [Рацион](https://racion.app/developers): поиск и выбор отдельного рецепта
+  через публичный API. Только состав; не выгружать базу, не сохранять
+  авторские описания, инструкции и фотографии. [Условия](https://racion.app/terms).
+- [UniTools](https://theunitools.com/ru/data): отдельная команда импорта
+  открытого набора CC BY-SA 4.0, с атрибуцией и русскими инструкциями.
+  Не встроен в запуск контейнеров: первичное наполнение выполняется явно.
+  Используются базовые количества; при пересчёте применяется линейная модель.
+
+Примеры REST-запросов и команда загрузки каталога — в [API](api.md).
+Проверка: `python -m scripts.check_russian_sources`.
+Проверка браузера: `python -m scripts.check_browser_recipes gustivela-salad`
+и `python -m scripts.check_browser_recipes gustivela-pizza`.
