@@ -1,6 +1,14 @@
 name: Live recipe source smoke test
 on:
   workflow_dispatch:
+  push:
+    branches: [dev]
+    paths:
+      - 'app/services/**'
+      - 'app/domain/**'
+      - 'scripts/check_recipe_sources.py'
+      - 'scripts/check_russian_sources.py'
+      - '.github/workflows/source-smoke.yml'
   pull_request:
     branches: [dev]
     paths:
@@ -8,8 +16,16 @@ on:
       - 'app/domain/shopping.py'
       - 'app/services/recipe_parser.py'
       - 'app/services/mealdb.py'
+      - 'app/services/mealdb_ru.py'
       - 'app/services/wikibooks.py'
+      - 'app/services/gustivela.py'
+      - 'app/services/browser_recipes.py'
+      - 'app/services/racion.py'
+      - 'app/services/unitools.py'
+      - 'app/services/source_http.py'
+      - 'app/services/russian_structured.py'
       - 'scripts/check_recipe_sources.py'
+      - 'scripts/check_russian_sources.py'
       - 'scripts/probe_recipe_sites.py'
       - '.github/workflows/source-smoke.yml'
 
@@ -19,14 +35,15 @@ permissions:
 jobs:
   source-smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install -r requirements-processing.txt
+      - run: python -m pip install -r requirements-browser.txt
       - run: python -m scripts.check_recipe_sources
+      - run: python -m scripts.check_russian_sources
       - name: Probe commercial sites only on manual runs
         if: github.event_name == 'workflow_dispatch'
         run: python -m scripts.probe_recipe_sites

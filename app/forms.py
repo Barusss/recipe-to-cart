@@ -104,6 +104,20 @@ class RecipeForm(BootstrapFormMixin, forms.Form):
         self._style_field("title", autofocus=True)
 
 
+class ShoppingListForm(BootstrapFormMixin, forms.Form):
+    name = forms.CharField(
+        label="Название списка",
+        max_length=200,
+        widget=forms.TextInput(
+            attrs={"placeholder": "Например, Покупки на неделю"}
+        ),
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._style_field("name")
+
+
 class RecipeIngredientForm(BootstrapFormMixin, forms.Form):
     name = forms.CharField(
         label="Продукт",

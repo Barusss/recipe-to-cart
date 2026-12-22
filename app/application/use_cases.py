@@ -75,7 +75,15 @@ class RecipeUseCases:
             raise RecipeNotFound("Recipe not found")
 
     def import_by_meal_id(self, owner_id: int, meal_id: str) -> Recipe:
-        imported = self.importer.import_by_id(meal_id)
+        return self.import_recipe(owner_id, meal_id)
+
+    def import_recipe(self, owner_id: int, key: str, description: str = "") -> Recipe:
+        imported = self.importer.import_by_id(key)
+        if (len(imported.title) > 200 or any(
+            len(item.name) > 200 or len(item.note) > 200 or len(item.unit) > 32
+            for item in imported.ingredients
+        ) or (imported.servings is not None and imported.servings > 32767)):
+            raise ValueError("Данные рецепта превышают допустимый размер")
         ingredients = tuple(
             RecipeIngredient(
                 source_name=item.name,
@@ -90,7 +98,8 @@ class RecipeUseCases:
             Recipe(
                 owner_id=owner_id,
                 title=imported.title,
-                instructions="",
+                description=description,
+                instructions=imported.instructions,
                 servings=imported.servings,
                 source_url=imported.source_url,
                 ingredients=ingredients,

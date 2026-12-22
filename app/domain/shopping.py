@@ -12,6 +12,7 @@ class RecipeForShopping:
     ingredients: tuple[Ingredient, ...]
     servings: int | None
     source_url: str = ""
+    instructions: str = ""
 
 
 def scale_ingredients(

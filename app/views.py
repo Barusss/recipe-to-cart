@@ -24,6 +24,12 @@ from app.infrastructure.composition import (
     shopping_list_use_cases,
 )
 
+from app.infrastructure.wikibooks_importer import WikibooksImporter
+from app.infrastructure.russian_source_importer import RussianSourceImporter
+from app.services.mealdb import API_URL as MEALDB_API_URL, search_meals
+from app.services.racion import search_racion
+from app.services.recipe_parser import RecipeParseError
+
 from .serializers import (
     LoginSerializer,
     RecipeImportSerializer,
@@ -164,10 +170,27 @@ class RecipeImportView(APIView):
         serializer = RecipeImportSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
-            recipe = recipe_use_cases().import_by_meal_id(
-                request.user.pk,
-                serializer.validated_data["meal_id"],
-            )
+            data = serializer.validated_data
+            if data["source"] == "wikibooks":
+                recipe = recipe_use_cases(WikibooksImporter(data.get("variant", ""))).import_recipe(
+                    request.user.pk, data["title"],
+                    "Источник: Викиучебник. Авторы — участники страницы; "
+                    "история авторства доступна по ссылке источника. "
+                    "CC BY-SA 4.0; состав адаптирован для списка покупок.",
+                )
+            elif data["source"] in ("gustivela", "racion"):
+                description = {
+                    "gustivela": "Источник: Gustivela, CC0 1.0; состав нормализован.",
+                    "racion": "Источник: Рацион; импортированы только состав и количества на порцию. "
+                              "Оригинальные инструкции доступны по ссылке источника.",
+                }[data["source"]]
+                recipe = recipe_use_cases(RussianSourceImporter(data["source"])).import_recipe(
+                    request.user.pk, data["source_id"], description,
+                )
+            else:
+                recipe = recipe_use_cases().import_by_meal_id(
+                    request.user.pk, data["meal_id"],
+                )
         except RecipeSourceNotFound as exc:
             raise NotFound(str(exc)) from exc
         except RecipeSourceUnavailable as exc:
@@ -183,6 +206,49 @@ class RecipeImportView(APIView):
         return Response(
             RecipeSerializer(recipe).data,
             status=status.HTTP_201_CREATED,
+        )
+
+
+class RecipeSourceSearchView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        source = request.query_params.get("source", "racion")
+        query = request.query_params.get("q", "")
+        if source == "racion":
+            return self._racion_search(query)
+        if source == "mealdb":
+            return self._mealdb_search(query)
+        raise ValidationError(
+            {"source": "Внешний поиск доступен для Рациона и TheMealDB."}
+        )
+
+    def _racion_search(self, query):
+        try:
+            results = search_racion(query)
+        except RecipeParseError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
+        except ValueError as exc:
+            raise ValidationError({"q": str(exc)}) from exc
+        return Response(results)
+
+    def _mealdb_search(self, query):
+        try:
+            meals = search_meals(query)
+        except RecipeParseError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
+        except ValueError as exc:
+            raise ValidationError({"q": str(exc)}) from exc
+        return Response(
+            [
+                {
+                    "source": "mealdb",
+                    "source_id": meal.meal_id,
+                    "title": meal.title,
+                    "source_url": MEALDB_API_URL + meal.meal_id,
+                }
+                for meal in meals
+            ]
         )
 
 
