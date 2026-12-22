@@ -1,4 +1,3 @@
-import re
 from fractions import Fraction
 
 from django.contrib import messages
@@ -45,7 +44,6 @@ from app.selection import (
     selection_ids,
     set_selection_servings,
 )
-from app.services.mealdb import API_URL as MEALDB_API_URL, search_meals
 from app.services.recipe_parser import RecipeParseError
 
 from .forms import (
@@ -403,28 +401,6 @@ class RecipeImportPageView(LoginRequiredMixin, View):
     template_name = "recipes/import.html"
 
     def get(self, request):
-        query = request.GET.get("q", "").strip()
-        results = None
-        search_error = ""
-        if query:
-            try:
-                meals = search_meals(query)
-            except RecipeParseError:
-                search_error = (
-                    "Не удалось выполнить поиск в TheMealDB. "
-                    "Попробуйте ещё раз позже."
-                )
-            except ValueError:
-                search_error = "Введите запрос длиной от 1 до 100 символов."
-            else:
-                results = [
-                    {
-                        "meal_id": meal.meal_id,
-                        "title": meal.title,
-                        "source_url": MEALDB_API_URL + meal.meal_id,
-                    }
-                    for meal in meals
-                ]
         racion_query = request.GET.get("racion_q", "").strip()
         racion_results = None
         racion_error = ""
@@ -440,51 +416,11 @@ class RecipeImportPageView(LoginRequiredMixin, View):
                 "racion_query": racion_query,
                 "racion_results": racion_results,
                 "racion_error": racion_error,
-                "query": query,
-                "results": results,
-                "search_error": search_error,
-                "edit_url_template": reverse(
-                    "recipe-edit",
-                    args=[0],
-                ).replace("/0/", "/__id__/"),
             },
         )
 
     def post(self, request):
-        source = request.POST.get("source", "mealdb")
-        if source != "mealdb":
-            return self.import_russian(request, source)
-        meal_id = request.POST.get("meal_id", "").strip()
-        if not re.fullmatch(r"[0-9]{1,12}", meal_id):
-            messages.error(request, "Некорректный идентификатор рецепта TheMealDB.")
-            return redirect("recipe-import-page")
-        try:
-            recipe = recipe_use_cases().import_by_meal_id(
-                request.user.id,
-                meal_id,
-            )
-        except RecipeSourceNotFound:
-            messages.error(request, "Рецепт не найден в TheMealDB.")
-        except RecipeSourceUnavailable as exc:
-            messages.error(
-                request,
-                f"Не удалось импортировать рецепт из TheMealDB: {exc}",
-            )
-        except ValueError as exc:
-            messages.error(request, f"Не удалось импортировать рецепт: {exc}")
-        else:
-            messages.success(
-                request,
-                "Рецепт импортирован как черновик. Проверьте ингредиенты "
-                "и количество порций перед публикацией.",
-            )
-            return redirect(
-                f"{reverse('recipe-edit', args=[recipe.id])}?imported=1"
-            )
-        return redirect("recipe-import-page")
-
-
-    def import_russian(self, request, source):
+        source = request.POST.get("source", "")
         data = {"source": source}
         if source == "gustivela":
             value = request.POST.get("source_id", "").strip()

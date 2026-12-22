@@ -268,19 +268,19 @@ class RecipeAPITests(APITestCase):
 
         self.assertEqual(response.status_code, 405)
 
-    @patch("app.infrastructure.mealdb_importer.import_meal")
-    def test_import_recipe_creates_private_draft(self, import_meal_mock):
+    @patch("app.infrastructure.russian_source_importer.import_gustivela")
+    def test_import_recipe_creates_private_draft(self, import_mock):
         self.client.force_authenticate(self.owner)
-        import_meal_mock.return_value = ProcessingRecipe(
-            title="Teriyaki Chicken Casserole",
-            ingredients=(ProcessingIngredient("water", Fraction(200), "г"),),
+        import_mock.return_value = ProcessingRecipe(
+            title="Курица терияки с рисом и овощами",
+            ingredients=(ProcessingIngredient("вода", Fraction(200), "г"),),
             servings=None,
-            source_url="https://www.themealdb.com/api/json/v1/1/lookup.php?i=123",
+            source_url="https://gustivela.com/ru/recipes/chicken/",
         )
 
         response = self.client.post(
             "/api/v1/recipes/import/",
-            {"meal_id": "123"},
+            {"source": "gustivela", "source_id": "chicken"},
             format="json",
         )
 
@@ -291,36 +291,36 @@ class RecipeAPITests(APITestCase):
         self.assertFalse(response.data["is_published"])
         self.assertEqual(response.data["ingredients"][0]["quantity"], "200.000")
         self.assertEqual(Recipe.objects.get(pk=response.data["id"]).owner, self.owner)
-        import_meal_mock.assert_called_once_with("123")
+        import_mock.assert_called_once_with("chicken")
 
-    @patch("app.infrastructure.mealdb_importer.import_meal")
-    def test_import_rejects_arbitrary_url(self, import_meal_mock):
+    @patch("app.infrastructure.russian_source_importer.import_gustivela")
+    def test_import_rejects_arbitrary_url(self, import_mock):
         self.client.force_authenticate(self.owner)
 
         response = self.client.post(
             "/api/v1/recipes/import/",
-            {"meal_id": "https://example.org"},
+            {"source": "gustivela", "source_id": "https://example.org"},
             format="json",
         )
 
         self.assertEqual(response.status_code, 400)
-        import_meal_mock.assert_not_called()
+        import_mock.assert_not_called()
 
     @patch(
-        "app.infrastructure.mealdb_importer.import_meal",
-        side_effect=RecipeParseError("Could not contact TheMealDB"),
+        "app.infrastructure.russian_source_importer.import_gustivela",
+        side_effect=RecipeParseError("Источник недоступен"),
     )
-    def test_import_maps_provider_failure_to_502(self, import_meal_mock):
+    def test_import_maps_provider_failure_to_502(self, import_mock):
         self.client.force_authenticate(self.owner)
 
         response = self.client.post(
             "/api/v1/recipes/import/",
-            {"meal_id": "123"},
+            {"source": "gustivela", "source_id": "chicken"},
             format="json",
         )
 
         self.assertEqual(response.status_code, 502)
-        import_meal_mock.assert_called_once_with("123")
+        import_mock.assert_called_once_with("chicken")
 
 
 class ShoppingListAPITests(APITestCase):
@@ -507,11 +507,9 @@ class RussianSourceImportTests(APITestCase):
         self.assertEqual(response.status_code, 400)
         importer.assert_not_called()
 
-    @patch("app.infrastructure.mealdb_importer.import_meal")
-    def test_untranslated_recipe_is_not_saved(self, importer):
-        importer.return_value = ProcessingRecipe(
-            "Unknown recipe", (ProcessingIngredient("water", Fraction(1), "г"),), None,
-        )
-        response = self.client.post("/api/v1/recipes/import/", {"meal_id": "123"}, format="json")
-        self.assertEqual(response.status_code, 502)
+    def test_removed_source_is_rejected(self):
+        for data in ({"source": "mealdb", "meal_id": "123"}, {"meal_id": "123"}):
+            with self.subTest(data=data):
+                response = self.client.post("/api/v1/recipes/import/", data, format="json")
+                self.assertEqual(response.status_code, 400)
         self.assertFalse(Recipe.objects.filter(owner=self.owner).exists())

@@ -6,13 +6,12 @@ from .django_repositories import (
     DjangoRecipeRepository,
     DjangoShoppingListRepository,
 )
-from .mealdb_importer import TheMealDBImporter
 
 
 def recipe_use_cases(importer=None) -> RecipeUseCases:
     return RecipeUseCases(
         recipes=DjangoRecipeRepository(),
-        importer=importer if importer is not None else TheMealDBImporter(),
+        importer=importer,
     )
 
 

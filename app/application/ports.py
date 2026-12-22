@@ -11,7 +11,7 @@ class IngredientCatalog(Protocol):
 
 
 class RecipeImporter(Protocol):
-    def import_by_id(self, meal_id: str) -> RecipeForShopping: ...
+    def import_by_id(self, key: str) -> RecipeForShopping: ...
 
 
 class RecipeRepository(Protocol):

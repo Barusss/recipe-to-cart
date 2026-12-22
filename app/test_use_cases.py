@@ -101,7 +101,7 @@ class FakeRecipeImporter:
     def __init__(self, recipe):
         self.recipe = recipe
 
-    def import_by_id(self, meal_id):
+    def import_by_id(self, key):
         return self.recipe
 
 
@@ -183,7 +183,7 @@ class RecipeUseCaseTests(TestCase):
             )
 
     def test_import_saves_a_private_recipe_with_unknown_servings(self):
-        recipe = self.use_cases.import_by_meal_id(owner_id=7, meal_id="123")
+        recipe = self.use_cases.import_recipe(owner_id=7, key="recipe")
 
         self.assertEqual(recipe.title, "Импорт")
         self.assertEqual(recipe.servings, None)
