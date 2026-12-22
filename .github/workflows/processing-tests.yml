@@ -71,11 +71,17 @@ jobs:
       - run: docker compose up -d --build --wait --wait-timeout 180
       - run: docker compose exec -T web python manage.py seed_demo_recipes
       - run: python -m scripts.check_container
+      - name: Live Selenium import through API and PostgreSQL
+        if: github.ref == 'refs/heads/dev'
+        run: python -m scripts.check_browser_container
       - name: Recreate containers without removing database volume
         run: |
           docker compose down
           docker compose up -d --wait --wait-timeout 180
           python -m scripts.check_container --verify
+      - name: Verify imported Selenium data after recreation
+        if: github.ref == 'refs/heads/dev'
+        run: python -m scripts.check_browser_container --verify
       - name: Verify HTTPS proxy settings
         run: |
           DJANGO_HTTPS=1 docker compose up -d --force-recreate --wait --wait-timeout 180 web
