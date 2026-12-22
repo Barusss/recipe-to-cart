@@ -13,7 +13,7 @@ from urllib3.exceptions import HTTPError
 
 from app.domain.ingredients import Ingredient, NUMBER, UNITS, normalize_name
 from app.domain.shopping import RecipeForShopping
-from app.services.mealdb import ENGLISH_UNITS, parse_measure
+from app.services.ingredient_measures import ENGLISH_UNITS, parse_measure
 from app.services.recipe_parser import RecipeParseError, parse_servings
 from app.services.gustivela import SAMPLE_SLUGS, parse_gustivela, recipe_url
 from app.services.source_http import SourceAccessError, SourceMissing, honor_robots
