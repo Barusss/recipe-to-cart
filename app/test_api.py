@@ -473,3 +473,45 @@ class ShoppingListAPITests(APITestCase):
             f"/api/v1/shopping-lists/{private_list.pk}/"
         )
         self.assertEqual(response.status_code, 404)
+
+
+class RussianSourceImportTests(APITestCase):
+    def setUp(self):
+        self.owner = get_user_model().objects.create_user(username="russian-import")
+        self.client.force_authenticate(self.owner)
+
+    @patch("app.infrastructure.wikibooks_importer.import_wikibooks")
+    def test_import_and_shopping_list(self, importer):
+        importer.return_value = ProcessingRecipe(
+            "Сырники", (ProcessingIngredient("творог", Fraction(500), "г"),),
+            4, "https://ru.wikibooks.org/w/index.php?oldid=123",
+        )
+        response = self.client.post("/api/v1/recipes/import/", {
+            "source": "wikibooks", "title": "Сырники", "variant": "Сырники 1",
+        }, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertFalse(response.data["is_published"])
+        self.assertIn("CC BY-SA", response.data["description"])
+        importer.assert_called_once_with("Сырники", "Сырники 1")
+        shopping = self.client.post("/api/v1/shopping-lists/", {
+            "name": "Покупки", "recipes": [{"recipe_id": response.data["id"], "servings": 8}],
+        }, format="json")
+        self.assertEqual(shopping.status_code, 201, shopping.data)
+        self.assertEqual(shopping.data["items"][0]["quantity"], "1000.000")
+
+    @patch("app.infrastructure.wikibooks_importer.import_wikibooks")
+    def test_reject_url(self, importer):
+        response = self.client.post("/api/v1/recipes/import/", {
+            "source": "wikibooks", "title": "https://example.com/",
+        }, format="json")
+        self.assertEqual(response.status_code, 400)
+        importer.assert_not_called()
+
+    @patch("app.infrastructure.mealdb_importer.import_meal")
+    def test_untranslated_recipe_is_not_saved(self, importer):
+        importer.return_value = ProcessingRecipe(
+            "Unknown recipe", (ProcessingIngredient("water", Fraction(1), "г"),), None,
+        )
+        response = self.client.post("/api/v1/recipes/import/", {"meal_id": "123"}, format="json")
+        self.assertEqual(response.status_code, 502)
+        self.assertFalse(Recipe.objects.filter(owner=self.owner).exists())

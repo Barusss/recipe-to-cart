@@ -18,6 +18,9 @@ HEADINGS = ("h1", "h2", "h3", "h4", "h5", "h6")
 
 def parse_wikibooks_response(payload: dict, variant: str = "") -> RecipeForShopping:
     """Accept only a single, unambiguous ingredient list."""
+    if isinstance(payload, dict) and isinstance(payload.get("error"), dict):
+        if payload["error"].get("code") == "missingtitle":
+            raise RecipeParseError("Рецепт не найден")
     if not isinstance(payload, dict) or not isinstance(payload.get("parse"), dict):
         raise RecipeParseError("Wikibooks page not found or API error")
     page = payload["parse"]

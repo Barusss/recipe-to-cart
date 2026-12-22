@@ -179,7 +179,20 @@ class ShoppingListCreateSerializer(serializers.Serializer):
 
 
 class RecipeImportSerializer(serializers.Serializer):
-    meal_id = serializers.RegexField(regex=r"^[0-9]{1,12}$")
+    source = serializers.ChoiceField(choices=("mealdb", "wikibooks"), default="mealdb")
+    meal_id = serializers.RegexField(regex=r"^[0-9]{1,12}$", required=False)
+    title = serializers.CharField(max_length=180, required=False)
+    variant = serializers.CharField(max_length=180, required=False, allow_blank=True)
+
+    def validate(self, attrs):
+        if attrs["source"] == "mealdb":
+            if "meal_id" not in attrs or "title" in attrs or "variant" in attrs:
+                raise serializers.ValidationError("Укажите только meal_id для TheMealDB.")
+        elif "title" not in attrs or "meal_id" in attrs:
+            raise serializers.ValidationError("Укажите title для Викиучебника.")
+        elif "://" in attrs["title"]:
+            raise serializers.ValidationError("Укажите название, а не URL.")
+        return attrs
 
 
 class ShoppingListItemCheckSerializer(serializers.Serializer):

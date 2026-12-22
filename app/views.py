@@ -24,6 +24,8 @@ from app.infrastructure.composition import (
     shopping_list_use_cases,
 )
 
+from app.infrastructure.wikibooks_importer import WikibooksImporter
+
 from .serializers import (
     LoginSerializer,
     RecipeImportSerializer,
@@ -164,10 +166,18 @@ class RecipeImportView(APIView):
         serializer = RecipeImportSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
-            recipe = recipe_use_cases().import_by_meal_id(
-                request.user.pk,
-                serializer.validated_data["meal_id"],
-            )
+            data = serializer.validated_data
+            if data["source"] == "wikibooks":
+                recipe = recipe_use_cases(WikibooksImporter(data.get("variant", ""))).import_recipe(
+                    request.user.pk, data["title"],
+                    "Источник: Викиучебник. Авторы — участники страницы; "
+                    "история авторства доступна по ссылке источника. "
+                    "CC BY-SA 4.0; состав адаптирован для списка покупок.",
+                )
+            else:
+                recipe = recipe_use_cases().import_by_meal_id(
+                    request.user.pk, data["meal_id"],
+                )
         except RecipeSourceNotFound as exc:
             raise NotFound(str(exc)) from exc
         except RecipeSourceUnavailable as exc:
