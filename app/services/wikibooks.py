@@ -16,7 +16,7 @@ MAX_RESPONSE_SIZE = 1_000_000
 HEADINGS = ("h1", "h2", "h3", "h4", "h5", "h6")
 
 
-def parse_wikibooks_response(payload: dict) -> RecipeForShopping:
+def parse_wikibooks_response(payload: dict, variant: str = "") -> RecipeForShopping:
     """Accept only a single, unambiguous ingredient list."""
     if not isinstance(payload, dict) or not isinstance(payload.get("parse"), dict):
         raise RecipeParseError("Wikibooks page not found or API error")
@@ -33,10 +33,22 @@ def parse_wikibooks_response(payload: dict) -> RecipeForShopping:
     for element in soup.select(".mw-editsection, sup.reference"):
         element.decompose()
 
-    headings = [heading for heading in soup.find_all(HEADINGS)
+    # Explicit selection is required for pages containing multiple variants.
+    scope = soup.find_all(HEADINGS)
+    if variant:
+        parents = [h for h in scope if h.name == "h2"
+                   and clean(h.get_text(" ", strip=True)) == clean(variant)]
+        if len(parents) != 1:
+            raise RecipeParseError("Вариант рецепта не найден")
+        start = scope.index(parents[0]) + 1
+        end = next((i for i in range(start, len(scope))
+                    if scope[i].name in ("h1", "h2")), len(scope))
+        scope = scope[start:end]
+
+    headings = [heading for heading in scope
                 if clean(heading.get_text(" ", strip=True)) in
                 ("ингредиенты", "состав")]
-    if len(headings) != 1 or headings[0].name != "h2":
+    if len(headings) != 1 or headings[0].name != ("h3" if variant else "h2"):
         raise RecipeParseError("Expected one top-level ingredient section")
 
     lists = []
@@ -50,7 +62,7 @@ def parse_wikibooks_response(payload: dict) -> RecipeForShopping:
             break
         if element.name == "p" and not element.get_text(strip=True):
             continue
-        if element.name != "ul":
+        if element.name not in ("ul", "ol"):
             raise RecipeParseError("Unsupported ingredient section")
         lists.append(element)
 
@@ -67,19 +79,22 @@ def parse_wikibooks_response(payload: dict) -> RecipeForShopping:
         if len(cells) == 2 and clean(cells[0].get_text()).rstrip(":") == "порций":
             portion_values.append(parse_servings(cells[1].get_text(" ", strip=True)))
     servings = None
-    if len(portion_values) == 1:
+    if len(portion_values) == 1 and not variant:
         servings = portion_values[0]
 
     source_url = f"https://ru.wikibooks.org/w/index.php?oldid={revision}"
+    recipe_title = title.split(":", 1)[1].strip()
+    if variant:
+        recipe_title += f" ({clean(variant)})"
     return RecipeForShopping(
-        title.split(":", 1)[1].strip(),
+        recipe_title,
         tuple(parse_ingredient(line) for line in lines),
         servings,
         source_url,
     )
 
 
-def import_wikibooks(title: str) -> RecipeForShopping:
+def import_wikibooks(title: str, variant: str = "") -> RecipeForShopping:
     """Request a recipe title from a fixed Wikimedia API, not an arbitrary URL."""
     if not isinstance(title, str) or not title.strip() or len(title) > 200:
         raise ValueError("Invalid recipe title")
@@ -100,4 +115,4 @@ def import_wikibooks(title: str) -> RecipeForShopping:
         raise RecipeParseError("Could not contact Wikibooks") from error
     except (json.JSONDecodeError, UnicodeDecodeError) as error:
         raise RecipeParseError("Invalid Wikibooks JSON") from error
-    return parse_wikibooks_response(payload)
+    return parse_wikibooks_response(payload, variant)
