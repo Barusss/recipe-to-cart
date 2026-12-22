@@ -71,6 +71,12 @@ jobs:
       - run: docker compose up -d --build --wait --wait-timeout 180
       - run: docker compose exec -T web python manage.py seed_demo_recipes
       - run: python -m scripts.check_container
+      - name: Live open catalog scraping and database import
+        if: github.ref == 'refs/heads/feature/russian-catalog-import' || github.ref == 'refs/heads/dev'
+        run: |
+          docker compose exec -T web python manage.py crawl_recipes gustivela --limit 5
+          docker compose exec -T web python manage.py crawl_recipes wikibooks --limit 12
+          docker compose exec -T web python manage.py shell -c "from app.models import Recipe; a=Recipe.objects.filter(owner__username='gustivela-catalog',is_published=True).count(); b=Recipe.objects.filter(owner__username='wikibooks-catalog',is_published=True).count(); print('LIVE: Gustivela=',a,'Wikibooks=',b); assert a>0 and b>0"
       - name: Live Selenium import through API and PostgreSQL
         if: github.ref == 'refs/heads/dev'
         run: python -m scripts.check_browser_container

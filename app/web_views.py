@@ -31,6 +31,11 @@ from app.infrastructure.composition import (
     recipe_use_cases,
     shopping_list_use_cases,
 )
+from app.infrastructure.russian_source_importer import RussianSourceImporter
+from app.infrastructure.wikibooks_importer import WikibooksImporter
+from app.services.catalog_crawl import GUSTIVELA_ATTRIBUTION, WIKI_ATTRIBUTION, gustivela_slug
+from app.services.racion import search_racion
+from app.serializers import RecipeImportSerializer
 from app.presentation import format_quantity
 from app.selection import (
     add_to_selection,
@@ -420,10 +425,21 @@ class RecipeImportPageView(LoginRequiredMixin, View):
                     }
                     for meal in meals
                 ]
+        racion_query = request.GET.get("racion_q", "").strip()
+        racion_results = None
+        racion_error = ""
+        if racion_query:
+            try:
+                racion_results = search_racion(racion_query)
+            except (RecipeParseError, ValueError) as exc:
+                racion_error = str(exc)
         return render(
             request,
             self.template_name,
             {
+                "racion_query": racion_query,
+                "racion_results": racion_results,
+                "racion_error": racion_error,
                 "query": query,
                 "results": results,
                 "search_error": search_error,
@@ -435,6 +451,9 @@ class RecipeImportPageView(LoginRequiredMixin, View):
         )
 
     def post(self, request):
+        source = request.POST.get("source", "mealdb")
+        if source != "mealdb":
+            return self.import_russian(request, source)
         meal_id = request.POST.get("meal_id", "").strip()
         if not re.fullmatch(r"[0-9]{1,12}", meal_id):
             messages.error(request, "Некорректный идентификатор рецепта TheMealDB.")
@@ -463,6 +482,39 @@ class RecipeImportPageView(LoginRequiredMixin, View):
                 f"{reverse('recipe-edit', args=[recipe.id])}?imported=1"
             )
         return redirect("recipe-import-page")
+
+
+    def import_russian(self, request, source):
+        data = {"source": source}
+        if source == "gustivela":
+            value = request.POST.get("source_id", "").strip()
+            data["source_id"] = gustivela_slug(value) or value
+        elif source == "racion":
+            data["source_id"] = request.POST.get("source_id", "").strip()
+        elif source == "wikibooks":
+            data["title"] = request.POST.get("title", "").strip()
+            data["variant"] = request.POST.get("variant", "").strip()
+        serializer = RecipeImportSerializer(data=data)
+        if not serializer.is_valid():
+            messages.error(request, "Некорректный источник или идентификатор рецепта.")
+            return redirect("recipe-import-page")
+        values = serializer.validated_data
+        try:
+            if source == "wikibooks":
+                importer = WikibooksImporter(values.get("variant", ""))
+                key, description = values["title"], WIKI_ATTRIBUTION
+            else:
+                importer = RussianSourceImporter(source)
+                key = values["source_id"]
+                description = (GUSTIVELA_ATTRIBUTION if source == "gustivela" else
+                               "Источник: Рацион; состав и количества на порцию. "
+                               "Оригинальные инструкции доступны по ссылке.")
+            recipe = recipe_use_cases(importer).import_recipe(request.user.id, key, description)
+        except (RecipeSourceNotFound, RecipeSourceUnavailable, ValueError) as exc:
+            messages.error(request, f"Не удалось импортировать рецепт: {exc}")
+            return redirect("recipe-import-page")
+        messages.success(request, "Рецепт импортирован как черновик. Проверьте ингредиенты и порции.")
+        return redirect(f"{reverse('recipe-edit', args=[recipe.id])}?imported=1")
 
 
 def _shopping_list_summary(shopping_list):
