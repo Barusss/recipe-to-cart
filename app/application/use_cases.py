@@ -25,7 +25,7 @@ class RecipeUseCases:
     def __init__(
         self,
         recipes: RecipeRepository,
-        importer: RecipeImporter,
+        importer: RecipeImporter | None = None,
     ):
         self.recipes = recipes
         self.importer = importer
@@ -74,10 +74,9 @@ class RecipeUseCases:
         if not self.recipes.delete_owned(recipe_id, owner_id):
             raise RecipeNotFound("Recipe not found")
 
-    def import_by_meal_id(self, owner_id: int, meal_id: str) -> Recipe:
-        return self.import_recipe(owner_id, meal_id)
-
     def import_recipe(self, owner_id: int, key: str, description: str = "") -> Recipe:
+        if self.importer is None:
+            raise ValueError("Не указан источник импорта")
         imported = self.importer.import_by_id(key)
         if (len(imported.title) > 200 or any(
             len(item.name) > 200 or len(item.note) > 200 or len(item.unit) > 32

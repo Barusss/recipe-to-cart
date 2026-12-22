@@ -33,16 +33,16 @@ class FullUserJourneyTests(TestCase):
     username = "home-cook"
     password = "Strong-Pass-938!"
 
-    @patch("app.infrastructure.mealdb_importer.import_meal")
-    def test_full_cycle_through_web_interface(self, import_meal_mock):
-        import_meal_mock.return_value = RecipeForShopping(
-            title="Teriyaki Chicken Casserole",
+    @patch("app.infrastructure.russian_source_importer.import_gustivela")
+    def test_full_cycle_through_web_interface(self, import_mock):
+        import_mock.return_value = RecipeForShopping(
+            title="Курица терияки с рисом и овощами",
             ingredients=(
-                ProcessingIngredient("water", Fraction(200), "г"),
-                ProcessingIngredient("soy sauce", Fraction(2), "ст. л."),
+                ProcessingIngredient("вода", Fraction(200), "г"),
+                ProcessingIngredient("соевый соус", Fraction(2), "ст. л."),
             ),
             servings=None,
-            source_url="https://www.themealdb.com/api/json/v1/1/lookup.php?i=52772",
+            source_url="https://gustivela.com/ru/recipes/chicken/",
         )
 
         # 1. Регистрация и автоматический вход.
@@ -97,16 +97,16 @@ class FullUserJourneyTests(TestCase):
         )
         self.assertContains(response, "Рецепт создан.")
 
-        # 3. Поиск и импорт рецепта из TheMealDB.
+        # 3. Поиск и импорт рецепта из Gustivela.
         search_response = self.client.get(
             reverse("recipe-import-page"),
         )
         self.assertEqual(search_response.status_code, 200)
-        self.assertContains(search_response, reverse("recipe-source-search"))
+        self.assertContains(search_response, "Gustivela")
 
         response = self.client.post(
             reverse("recipe-import-page"),
-            {"meal_id": "52772"},
+            {"source": "gustivela", "source_id": "chicken"},
         )
         imported_recipe = Recipe.objects.get(
             title="Курица терияки с рисом и овощами"
@@ -114,18 +114,18 @@ class FullUserJourneyTests(TestCase):
         edit_url = reverse("recipe-edit", args=[imported_recipe.id])
         self.assertRedirects(response, f"{edit_url}?imported=1")
         self.assertFalse(imported_recipe.is_published)
-        import_meal_mock.assert_called_once_with("52772")
+        import_mock.assert_called_once_with("chicken")
 
         # 4. Проверка и редактирование импортированного черновика перед публикацией.
         response = self.client.get(f"{edit_url}?imported=1")
         self.assertContains(response, "Рецепт импортирован как черновик")
         edit_data = {
             "title": "Курица терияки с рисом и овощами",
-            "description": "Импортировано из TheMealDB и проверено.",
+            "description": "Импортировано из Gustivela и проверено.",
             "instructions": "Приготовить курицу с соусом терияки.",
             "servings": "2",
             "source_url": (
-                "https://www.themealdb.com/api/json/v1/1/lookup.php?i=52772"
+                "https://gustivela.com/ru/recipes/chicken/"
             ),
             "is_published": "on",
         }
