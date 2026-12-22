@@ -1,7 +1,7 @@
 """Russian CC0 recipe pages; no arbitrary URL fetching."""
 import re
 from app.services.recipe_parser import parse_recipe_html, RecipeParseError
-from app.services.source_http import fetch, honor_robots
+from app.services.source_http import honor_robots
 
 BASE_URL = "https://gustivela.com/ru/recipes/"
 SAMPLE_SLUGS = (
@@ -28,8 +28,5 @@ def parse_gustivela(html, url):
 def import_gustivela(slug):
     url = recipe_url(slug)
     honor_robots(url)
-    try:
-        html = fetch(url, 2_000_000, "text/html").decode("utf-8")
-    except UnicodeError as exc:
-        raise RecipeParseError("Некорректная кодировка Gustivela") from exc
-    return parse_gustivela(html, url)
+    from app.services.browser_recipes import load_browser_recipe
+    return load_browser_recipe(url, "gustivela")

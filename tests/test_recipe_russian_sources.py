@@ -24,14 +24,12 @@ class RussianSourcesTests(unittest.TestCase):
         self.assertIn(Ingredient("шпинат", Fraction(500), "г"),
                       build_shopping_list([(recipe, 8)]))
 
-    @patch("app.services.gustivela.fetch")
     @patch("app.services.gustivela.honor_robots")
-    def test_no_arbitrary_gustivela_urls(self, robots, fetch):
+    def test_no_arbitrary_gustivela_urls(self, robots):
         for value in ("https://evil.example/", "../other", "x?y=1", "x%2fy"):
             with self.assertRaises(ValueError):
                 import_gustivela(value)
         robots.assert_not_called()
-        fetch.assert_not_called()
 
     def test_racion_per_serving_and_no_proprietary_text(self):
         recipe = parse_racion({"id": "borscht", "title": "Борщ",

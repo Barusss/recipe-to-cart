@@ -1,19 +1,22 @@
-"""Experimental browser import for a small, reviewed set of recipe pages."""
+"""Selenium import for reviewed recipe sources."""
+import os
 import re
-from time import sleep
+from contextlib import suppress
 
 from bs4 import BeautifulSoup
 from selenium import webdriver
 from selenium.common.exceptions import WebDriverException
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
+from selenium.webdriver.remote.client_config import ClientConfig
+from urllib3.exceptions import HTTPError
 
 from app.domain.ingredients import Ingredient, NUMBER, UNITS, normalize_name
 from app.domain.shopping import RecipeForShopping
 from app.services.mealdb import ENGLISH_UNITS, parse_measure
 from app.services.recipe_parser import RecipeParseError, parse_servings
 from app.services.gustivela import SAMPLE_SLUGS, parse_gustivela, recipe_url
-from app.services.source_http import SourceAccessError, check_robots
+from app.services.source_http import SourceAccessError, SourceMissing, honor_robots
 
 
 USER_AGENT = "RecipeToCart/0.1 (+https://github.com/Barusss/recipe-to-cart)"
@@ -47,9 +50,25 @@ def create_driver():
     options.add_experimental_option("prefs", {
         "profile.managed_default_content_settings.images": 2,
     })
-    driver = webdriver.Chrome(options=options)
-    driver.set_page_load_timeout(25)
+    remote = os.environ.get("SELENIUM_REMOTE_URL")
+    if remote:
+        driver = webdriver.Remote(
+            command_executor=remote, options=options,
+            client_config=ClientConfig(remote_server_addr=remote, timeout=45),
+        )
+    else:
+        driver = webdriver.Chrome(options=options)
+    try:
+        driver.set_page_load_timeout(25)
+    except Exception:
+        close_driver(driver)
+        raise
     return driver
+
+
+def close_driver(driver):
+    with suppress(WebDriverException, HTTPError, OSError):
+        driver.quit()
 
 
 def parse_openstove(html, url):
@@ -109,6 +128,15 @@ def parse_public_domain(html, url):
 
 def read_rendered_recipe(driver, url, source):
     driver.get(url)
+    if driver.current_url.rstrip("/") != url.rstrip("/"):
+        raise SourceAccessError("Unexpected browser navigation")
+    status = driver.execute_script(
+        "return performance.getEntriesByType('navigation')[0]?.responseStatus || 0"
+    )
+    if status == 404:
+        raise SourceMissing("Рецепт не найден")
+    if status >= 400:
+        raise SourceAccessError(f"Источник вернул HTTP {status}")
     if source == "openstove":
         selector = "[data-ingredient][data-name]"
         parser = parse_openstove
@@ -136,17 +164,18 @@ def import_sample(sample):
     if sample not in SAMPLES:
         raise ValueError("Unknown reviewed recipe sample")
     url, source = SAMPLES[sample]
-    delay = check_robots(url)
-    if delay:
-        if delay > 30:
-            raise SourceAccessError("Crawl delay exceeds pilot limit")
-        sleep(delay)
+    honor_robots(url)
+    return load_browser_recipe(url, source)
+
+
+def load_browser_recipe(url, source):
+    """Read an approved recipe in a short-lived browser session."""
     driver = None
     try:
         driver = create_driver()
         return read_rendered_recipe(driver, url, source)
-    except WebDriverException as error:
+    except (WebDriverException, HTTPError, OSError) as error:
         raise RecipeParseError("Browser failed to load recipe") from error
     finally:
         if driver is not None:
-            driver.quit()
+            close_driver(driver)
