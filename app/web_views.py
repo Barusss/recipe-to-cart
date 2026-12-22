@@ -11,6 +11,7 @@ from django.forms import formset_factory
 from django.http import Http404
 from django.shortcuts import redirect, render
 from django.urls import reverse, reverse_lazy
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views import View
 from django.views.generic import CreateView, TemplateView
 
@@ -23,6 +24,14 @@ from app.application.errors import (
 from app.domain.recipes import RecipeIngredient as DomainRecipeIngredient
 from app.infrastructure.composition import recipe_use_cases
 from app.presentation import format_quantity
+from app.selection import (
+    add_to_selection,
+    get_selection,
+    remove_from_selection,
+    save_selection,
+    selection_ids,
+    set_selection_servings,
+)
 from app.services.mealdb import API_URL as MEALDB_API_URL, search_meals
 from app.services.recipe_parser import RecipeParseError
 
@@ -153,6 +162,7 @@ class RecipeCatalogView(TemplateView):
                 "recipes": recipes,
                 "query": query,
                 "recipe_count": len(recipes),
+                "selected_ids": selection_ids(self.request),
             }
         )
         return context
@@ -171,9 +181,119 @@ class RecipeDetailView(TemplateView):
                     self.request.user.is_authenticated
                     and recipe.owner_id == self.request.user.id
                 ),
+                "in_selection": recipe.id in selection_ids(self.request),
             }
         )
         return context
+
+
+class SelectionView(TemplateView):
+    template_name = "selection/index.html"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        owner_id = _current_owner_id(self.request)
+        visible = {
+            recipe.id: recipe
+            for recipe in recipe_use_cases().list_visible(owner_id)
+        }
+        stored = get_selection(self.request)
+        selected_items = []
+        for item in stored:
+            recipe = visible.get(item["recipe_id"])
+            if recipe is not None:
+                selected_items.append(
+                    {
+                        "recipe": recipe,
+                        "servings": item["servings"],
+                    }
+                )
+        if len(selected_items) != len(stored):
+            save_selection(
+                self.request,
+                [
+                    {
+                        "recipe_id": entry["recipe"].id,
+                        "servings": entry["servings"],
+                    }
+                    for entry in selected_items
+                ],
+            )
+        context.update(
+            {
+                "selected_items": selected_items,
+                "selected_count": len(selected_items),
+            }
+        )
+        return context
+
+
+class SelectionAddView(View):
+    def post(self, request, pk):
+        recipe = _visible_recipe(request, pk)
+        try:
+            added = add_to_selection(request, recipe)
+        except ValueError as exc:
+            messages.error(request, str(exc))
+        else:
+            if added:
+                messages.success(
+                    request,
+                    f"Блюдо «{recipe.title}» добавлено в выбор.",
+                )
+            else:
+                messages.info(
+                    request,
+                    f"Блюдо «{recipe.title}» уже есть в выборе.",
+                )
+        next_url = request.POST.get("next", "").strip()
+        if next_url and url_has_allowed_host_and_scheme(
+            next_url,
+            {request.get_host()},
+        ):
+            return redirect(next_url)
+        return redirect("recipe-catalog")
+
+
+class SelectionRemoveView(View):
+    def post(self, request, pk):
+        remove_from_selection(request, pk)
+        messages.info(request, "Блюдо удалено из выбора.")
+        return redirect("selection")
+
+
+class SelectionUpdateView(View):
+    def post(self, request, pk):
+        recipe = _visible_recipe(request, pk)
+        raw_value = request.POST.get("servings", "").strip()
+        servings = None
+        if raw_value:
+            try:
+                servings = int(raw_value)
+            except ValueError:
+                messages.error(
+                    request,
+                    "Количество порций должно быть целым числом.",
+                )
+                return redirect("selection")
+            if servings <= 0 or servings > 32767:
+                messages.error(
+                    request,
+                    "Количество порций должно быть числом от 1 до 32767.",
+                )
+                return redirect("selection")
+        if recipe.servings is None and servings is not None:
+            messages.error(
+                request,
+                "У этого рецепта не указано исходное количество порций. "
+                "Отредактируйте рецепт или оставьте поле пустым.",
+            )
+            return redirect("selection")
+        if not set_selection_servings(request, pk, servings):
+            messages.error(request, "Блюдо не найдено в выборе.")
+        else:
+            messages.success(request, "Количество порций обновлено.")
+        return redirect("selection")
 
 
 class RecipeCreateView(LoginRequiredMixin, View):

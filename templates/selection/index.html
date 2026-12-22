@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+
+{% block title %}Выбор блюд — RecipeToCart{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-start gap-3 mb-4">
+    <div>
+        <h1 class="h2 mb-2">Выбранные блюда</h1>
+        <p class="text-secondary mb-0">
+            Проверьте список блюд, при необходимости измените количество порций
+            для каждого рецепта и сформируйте общий список покупок.
+        </p>
+    </div>
+    <a class="btn btn-outline-secondary align-self-start" href="{% url 'recipe-catalog' %}">
+        ← Добавить блюда из каталога
+    </a>
+</div>
+
+{% if selected_items %}
+    <div class="row g-4">
+        <div class="col-lg-8">
+            {% for item in selected_items %}
+                <article class="card border-0 shadow-sm mb-3 selection-item">
+                    <div class="card-body">
+                        <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-start gap-2 mb-3">
+                            <div>
+                                <h2 class="h5 mb-1">
+                                    <a class="link-dark text-decoration-none"
+                                       href="{% url 'recipe-page' item.recipe.id %}">
+                                        {{ item.recipe.title }}
+                                    </a>
+                                </h2>
+                                <p class="small text-secondary mb-0">
+                                    Автор: {{ item.recipe.owner_username }}
+                                    {% if item.recipe.servings %}
+                                        · В рецепте порций: {{ item.recipe.servings }}
+                                    {% else %}
+                                        · Исходное количество порций не указано
+                                    {% endif %}
+                                </p>
+                            </div>
+                            <span class="badge text-bg-light align-self-start">
+                                {{ item.recipe.ingredients|length }} ингредиентов
+                            </span>
+                        </div>
+
+                        <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-end gap-2">
+                            <form method="post"
+                                  action="{% url 'selection-update' item.recipe.id %}"
+                                  class="d-flex align-items-end gap-2">
+                                {% csrf_token %}
+                                <div>
+                                    <label class="form-label small mb-1"
+                                           for="servings-{{ item.recipe.id }}">
+                                        Количество порций
+                                    </label>
+                                    <input type="number" min="1" max="32767" step="1"
+                                           class="form-control form-control-sm"
+                                           id="servings-{{ item.recipe.id }}"
+                                           name="servings"
+                                           value="{% if item.servings %}{{ item.servings }}{% endif %}"
+                                           placeholder="Как в рецепте">
+                                </div>
+                                <button type="submit" class="btn btn-outline-secondary btn-sm">
+                                    Сохранить
+                                </button>
+                            </form>
+
+                            <form method="post"
+                                  action="{% url 'selection-remove' item.recipe.id %}"
+                                  class="align-self-stretch align-self-sm-end">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-outline-danger btn-sm w-100">
+                                    Удалить из выбора
+                                </button>
+                            </form>
+                        </div>
+
+                        {% if not item.recipe.servings %}
+                            <div class="form-text mt-2">
+                                Исходное количество порций неизвестно. Оставьте поле
+                                пустым, чтобы использовать исходный состав, или
+                                отредактируйте рецепт и укажите порции.
+                            </div>
+                        {% endif %}
+                    </div>
+                </article>
+            {% endfor %}
+        </div>
+
+        <div class="col-lg-4">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">Итого</h2>
+                    <p class="mb-3">
+                        Выбрано блюд: <strong>{{ selected_count }}</strong>
+                    </p>
+
+                    {% if user.is_authenticated %}
+                        <form method="post" action="/shopping-lists/create/">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-warning w-100">
+                                Сформировать список покупок
+                            </button>
+                        </form>
+                    {% else %}
+                        <div class="alert alert-info small mb-3" role="status">
+                            Чтобы сформировать и сохранить список покупок,
+                            войдите в аккаунт или зарегистрируйтесь.
+                        </div>
+                        <a class="btn btn-warning w-100"
+                           href="{% url 'login' %}?next={% url 'selection' %}">
+                            Войти и продолжить
+                        </a>
+                        <a class="btn btn-outline-secondary w-100 mt-2"
+                           href="{% url 'register' %}?next={% url 'selection' %}">
+                            Зарегистрироваться
+                        </a>
+                    {% endif %}
+
+                    <a class="btn btn-outline-secondary w-100 mt-2"
+                       href="{% url 'recipe-catalog' %}">
+                        Добавить ещё блюда
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+{% else %}
+    <div class="card border-0 shadow-sm">
+        <div class="card-body text-center py-5">
+            <h2 class="h4 mb-2">Выбор пока пуст</h2>
+            <p class="text-secondary mb-4">
+                Откройте каталог и добавьте блюда, для которых нужно собрать
+                список продуктов.
+            </p>
+            <a class="btn btn-warning px-4" href="{% url 'recipe-catalog' %}">
+                Перейти в каталог рецептов
+            </a>
+        </div>
+    </div>
+{% endif %}
+{% endblock %}

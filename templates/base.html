@@ -32,6 +32,15 @@
                     <a class="nav-link{% if request.resolver_match.url_name == 'recipe-catalog' %} active{% endif %}"
                        href="{% url 'recipe-catalog' %}">Рецепты</a>
                 </li>
+                <li class="nav-item">
+                    <a class="nav-link{% if request.resolver_match.url_name == 'selection' %} active{% endif %}"
+                       href="{% url 'selection' %}">
+                        Выбор блюд
+                        {% if selection_count %}
+                            <span class="badge rounded-pill text-bg-warning">{{ selection_count }}</span>
+                        {% endif %}
+                    </a>
+                </li>
                 {% if user.is_authenticated %}
                     <li class="nav-item">
                         <a class="nav-link{% if request.resolver_match.url_name == 'recipe-create' %} active{% endif %}"

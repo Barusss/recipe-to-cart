@@ -22,10 +22,23 @@
             <p class="lead text-secondary mb-0">{{ recipe.description|linebreaksbr }}</p>
         {% endif %}
     </div>
-    {% if is_owner %}
-        <a href="{% url 'recipe-edit' recipe.id %}"
-           class="btn btn-outline-secondary align-self-start">Редактировать рецепт</a>
-    {% endif %}
+    <div class="d-flex flex-column flex-sm-row align-items-sm-start gap-2">
+        {% if in_selection %}
+            <a href="{% url 'selection' %}" class="btn btn-outline-success">
+                В выборе ✓
+            </a>
+        {% else %}
+            <form method="post" action="{% url 'selection-add' recipe.id %}">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                <button type="submit" class="btn btn-warning">Добавить в выбор</button>
+            </form>
+        {% endif %}
+        {% if is_owner %}
+            <a href="{% url 'recipe-edit' recipe.id %}"
+               class="btn btn-outline-secondary">Редактировать рецепт</a>
+        {% endif %}
+    </div>
 </div>
 
 <div class="row g-4">
