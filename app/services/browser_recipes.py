@@ -1,10 +1,6 @@
 """Experimental browser import for a small, reviewed set of recipe pages."""
 import re
 from time import sleep
-from urllib.error import HTTPError, URLError
-from urllib.parse import urlsplit
-from urllib.request import HTTPRedirectHandler, Request, build_opener
-from urllib.robotparser import RobotFileParser
 
 from bs4 import BeautifulSoup
 from selenium import webdriver
@@ -16,10 +12,14 @@ from app.domain.ingredients import Ingredient, NUMBER, UNITS, normalize_name
 from app.domain.shopping import RecipeForShopping
 from app.services.mealdb import ENGLISH_UNITS, parse_measure
 from app.services.recipe_parser import RecipeParseError, parse_servings
+from app.services.gustivela import SAMPLE_SLUGS, parse_gustivela, recipe_url
+from app.services.source_http import SourceAccessError, check_robots
 
 
 USER_AGENT = "RecipeToCart/0.1 (+https://github.com/Barusss/recipe-to-cart)"
 SAMPLES = {
+    "gustivela-salad": (recipe_url(SAMPLE_SLUGS[0]), "gustivela"),
+    "gustivela-pizza": (recipe_url(SAMPLE_SLUGS[1]), "gustivela"),
     "openstove-salad": (
         "https://openstove.org/recipes/fresh-vegetable-salad",
         "openstove",
@@ -37,44 +37,6 @@ SAMPLES = {
         "public-domain",
     ),
 }
-
-
-class SourceAccessError(RecipeParseError):
-    """The source cannot be accessed under the pilot's access rules."""
-
-
-class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
-def check_robots(url):
-    origin = urlsplit(url)
-    robots_url = f"{origin.scheme}://{origin.netloc}/robots.txt"
-    opener = build_opener(NoRedirect())
-    try:
-        with opener.open(Request(robots_url, headers={"User-Agent": USER_AGENT}),
-                         timeout=10) as response:
-            if response.headers.get_content_type() != "text/plain":
-                raise SourceAccessError("Unexpected robots.txt content type")
-            raw = response.read(256_001)
-    except HTTPError as error:
-        if error.code == 404:
-            return 0
-        raise SourceAccessError(f"robots.txt HTTP {error.code}") from error
-    except (URLError, OSError) as error:
-        raise SourceAccessError("Could not verify robots.txt") from error
-    if len(raw) > 256_000:
-        raise SourceAccessError("robots.txt too large")
-    parser = RobotFileParser()
-    parser.parse(raw.decode("utf-8", errors="replace").splitlines())
-    if not parser.can_fetch("RecipeToCart", url):
-        raise SourceAccessError("robots.txt disallows this recipe")
-    if parser.crawl_delay("RecipeToCart") or parser.crawl_delay("*"):
-        # The CLI processes one sample at a time; honor delays in the runner.
-        return max(parser.crawl_delay("RecipeToCart") or 0,
-                   parser.crawl_delay("*") or 0)
-    return 0
 
 
 def create_driver():
@@ -150,6 +112,9 @@ def read_rendered_recipe(driver, url, source):
     if source == "openstove":
         selector = "[data-ingredient][data-name]"
         parser = parse_openstove
+    elif source == "gustivela":
+        selector = "script[type=application/ld+json]"
+        parser = parse_gustivela
     elif source == "public-domain":
         selector = "h1"
         parser = parse_public_domain

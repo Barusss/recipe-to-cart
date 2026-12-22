@@ -105,3 +105,23 @@ class BrowserTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GustivelaBrowserTests(unittest.TestCase):
+    def test_browser_reads_structured_recipe(self):
+        html = """<!doctype html><meta charset="utf-8"><h1>Салат</h1>
+        <script type="application/ld+json">
+        {"@type":"Recipe","name":"Салат","recipeYield":"2 servings",
+         "recipeIngredient":["100 г яблока"],"recipeInstructions":[{"text":"Нарезать."}]}
+        </script>"""
+        with TemporaryDirectory() as directory:
+            page = Path(directory) / "recipe.html"
+            page.write_text(html, encoding="utf-8")
+            driver = create_driver()
+            try:
+                recipe = read_rendered_recipe(driver, page.as_uri(), "gustivela")
+            finally:
+                driver.quit()
+        self.assertEqual(recipe.servings, 2)
+        self.assertEqual(recipe.instructions, "Нарезать.")
+        self.assertEqual(recipe.ingredients, (Ingredient("яблоко", Fraction(100), "г"),))

@@ -7,6 +7,7 @@ on:
       - 'app/services/**'
       - 'app/domain/**'
       - 'scripts/check_recipe_sources.py'
+      - 'scripts/check_russian_sources.py'
       - '.github/workflows/source-smoke.yml'
   pull_request:
     branches: [dev]
@@ -17,7 +18,13 @@ on:
       - 'app/services/mealdb.py'
       - 'app/services/mealdb_ru.py'
       - 'app/services/wikibooks.py'
+      - 'app/services/gustivela.py'
+      - 'app/services/racion.py'
+      - 'app/services/unitools.py'
+      - 'app/services/source_http.py'
+      - 'app/services/russian_structured.py'
       - 'scripts/check_recipe_sources.py'
+      - 'scripts/check_russian_sources.py'
       - 'scripts/probe_recipe_sites.py'
       - '.github/workflows/source-smoke.yml'
 
@@ -35,6 +42,7 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r requirements-processing.txt
       - run: python -m scripts.check_recipe_sources
+      - run: python -m scripts.check_russian_sources
       - name: Probe commercial sites only on manual runs
         if: github.event_name == 'workflow_dispatch'
         run: python -m scripts.probe_recipe_sites

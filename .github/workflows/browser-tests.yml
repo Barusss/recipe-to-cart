@@ -8,6 +8,9 @@ on:
       - main
     paths:
       - 'app/services/browser_recipes.py'
+      - 'app/services/gustivela.py'
+      - 'app/services/source_http.py'
+      - 'app/services/recipe_parser.py'
       - 'app/services/mealdb.py'
       - 'app/domain/**'
       - 'browser_tests/**'
@@ -19,6 +22,9 @@ on:
     branches: [dev, test, main]
     paths:
       - 'app/services/browser_recipes.py'
+      - 'app/services/gustivela.py'
+      - 'app/services/source_http.py'
+      - 'app/services/recipe_parser.py'
       - 'app/services/mealdb.py'
       - 'app/domain/**'
       - 'browser_tests/**'
@@ -56,7 +62,7 @@ jobs:
       - name: Check reviewed external samples
         run: |
           status=0
-          for sample in openstove-salad openstove-caprese public-domain-pancakes public-domain-dumplings; do
+          for sample in gustivela-salad gustivela-pizza openstove-salad openstove-caprese public-domain-pancakes public-domain-dumplings; do
             python -m scripts.check_browser_recipes "$sample" || status=1
           done
           exit "$status"
