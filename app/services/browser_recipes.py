@@ -113,7 +113,7 @@ def read_rendered_recipe(driver, url, source):
         selector = "[data-ingredient][data-name]"
         parser = parse_openstove
     elif source == "gustivela":
-        selector = "script[type=application/ld+json]"
+        selector = 'script[type="application/ld+json"]'
         parser = parse_gustivela
     elif source == "public-domain":
         selector = "h1"
