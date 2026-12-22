@@ -7,7 +7,7 @@ from time import sleep
 
 from app.services.recipe_parser import RecipeParseError
 
-USER_AGENT = "RecipeToCart/1.0 (educational project)"
+USER_AGENT = "RecipeToCart/1.0 (+https://github.com/Barusss/recipe-to-cart)"
 
 
 class SourceMissing(RecipeParseError):
@@ -28,7 +28,8 @@ def fetch(url, limit, content_type):
     try:
         request = Request(url, headers={"User-Agent": USER_AGENT})
         with build_opener(NoRedirect()).open(request, timeout=15) as response:
-            if response.headers.get_content_type() != content_type:
+            allowed = (content_type,) if isinstance(content_type, str) else content_type
+            if response.headers.get_content_type() not in allowed:
                 raise SourceAccessError("Неожиданный формат ответа источника")
             raw = response.read(limit + 1)
     except HTTPError as exc:
@@ -42,14 +43,20 @@ def fetch(url, limit, content_type):
     return raw
 
 
-def check_robots(url):
+def load_robots(url):
     origin = urlsplit(url)
     try:
         raw = fetch(f"{origin.scheme}://{origin.netloc}/robots.txt", 256_000, "text/plain")
     except SourceMissing:
-        return 0
+        raw = b""
     parser = RobotFileParser()
     parser.parse(raw.decode("utf-8", errors="replace").splitlines())
+    return parser
+
+
+def check_robots(url, parser=None):
+    if parser is None:
+        parser = load_robots(url)
     if not parser.can_fetch("RecipeToCart", url):
         raise SourceAccessError("robots.txt запрещает загрузку рецепта")
     return max(parser.crawl_delay("RecipeToCart") or 0, parser.crawl_delay("*") or 0)
