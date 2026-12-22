@@ -69,7 +69,19 @@ def parse_servings(value) -> int | None:
     return None
 
 
-def parse_recipe_html(html: str, source_url: str = "") -> RecipeForShopping:
+def instruction_lines(value):
+    """Extract plain text only from schema.org instruction nodes."""
+    if isinstance(value, str):
+        if value.strip():
+            yield value.strip()
+    elif isinstance(value, list):
+        for item in value:
+            yield from instruction_lines(item)
+    elif isinstance(value, dict):
+        yield from instruction_lines(value.get("text") or value.get("itemListElement"))
+
+
+def parse_recipe_html(html: str, source_url: str = "", *, include_instructions=False) -> RecipeForShopping:
     parser = JsonLdParser()
     parser.feed(html)
     parser.close()
@@ -93,6 +105,7 @@ def parse_recipe_html(html: str, source_url: str = "") -> RecipeForShopping:
                 tuple(parse_ingredient(line) for line in lines),
                 parse_servings(node.get("recipeYield")),
                 source_url,
+                "\n".join(instruction_lines(node.get("recipeInstructions"))) if include_instructions else "",
             )
             if recipe not in recipes:
                 recipes.append(recipe)
