@@ -1,8 +1,7 @@
 """Bounded discovery and scraping of open Russian recipe catalogs."""
-import json
 import re
 from time import monotonic, sleep
-from urllib.parse import urlencode, urljoin, urlsplit
+from urllib.parse import quote, unquote, urljoin, urlsplit
 from xml.etree import ElementTree
 
 from bs4 import BeautifulSoup
@@ -10,7 +9,7 @@ from bs4 import BeautifulSoup
 from app.services.gustivela import BASE_URL, parse_gustivela, recipe_url
 from app.services.recipe_parser import RecipeParseError
 from app.services.source_http import SourceAccessError, SourceMissing, check_robots, fetch, load_robots
-from app.services.wikibooks import API_URL, parse_wikibooks_response
+from app.services.wikibooks import parse_wikibooks_response
 
 GUSTIVELA_ROOT = "https://gustivela.com/"
 WIKI_ATTRIBUTION = (
@@ -117,49 +116,65 @@ def scrape_gustivela(slug, rate):
     return parse_gustivela(html, url)
 
 
-def wiki_request(params, rate):
-    url = API_URL + "?" + urlencode({**params, "format": "json", "formatversion": 2})
+WIKI_ROOT = "https://ru.wikibooks.org/wiki/"
+WIKI_CATEGORY = "Категория:Рецепты по алфавиту"
+
+
+def wiki_page_url(title):
+    return WIKI_ROOT + quote(title.replace(" ", "_"), safe=":/")
+
+
+def wiki_html(title, rate):
+    url = wiki_page_url(title)
     rate.wait(url)
     try:
-        payload = json.loads(fetch(url, 2_000_000, "application/json"))
-    except (UnicodeError, json.JSONDecodeError) as exc:
-        raise RecipeParseError("Некорректный JSON Викиучебника") from exc
-    if not isinstance(payload, dict) or "error" in payload:
-        raise RecipeParseError("Ошибка API Викиучебника")
-    return payload
+        return fetch(url, 4_000_000, "text/html").decode("utf-8")
+    except UnicodeError as exc:
+        raise RecipeParseError("Некорректная кодировка Викиучебника") from exc
+
+
+def wiki_links(html, prefix):
+    soup = BeautifulSoup(html, "html.parser")
+    result = set()
+    for a in soup.select("a[href]"):
+        parsed = urlsplit(urljoin(WIKI_ROOT, a["href"]))
+        if (parsed.scheme != "https" or parsed.netloc != "ru.wikibooks.org"
+                or parsed.query or parsed.fragment or not parsed.path.startswith("/wiki/")):
+            continue
+        title = unquote(parsed.path[6:]).replace("_", " ")
+        if title.startswith(prefix) and len(title) <= 200:
+            result.add(title)
+    return result
 
 
 def discover_wikibooks(rate):
+    # The normal article/category HTML is used, not the robots-restricted /w/ API.
+    html = wiki_html(WIKI_CATEGORY, rate)
+    categories = sorted(wiki_links(html, WIKI_CATEGORY + "/"))
+    if not categories:
+        raise RecipeParseError("Не найдены алфавитные категории Викиучебника")
+    if len(categories) > 100:
+        raise RecipeParseError("Слишком много алфавитных категорий")
     titles = set()
-    continuation = {}
-    seen = set()
-    for _ in range(100):
-        payload = wiki_request({"action": "query", "list": "categorymembers",
-                                "cmtitle": "Категория:Рецепты", "cmtype": "page",
-                                "cmlimit": 500, **continuation}, rate)
-        rows = payload.get("query", {}).get("categorymembers")
-        if not isinstance(rows, list):
-            raise RecipeParseError("Нет списка рецептов Викиучебника")
-        titles.update(row["title"] for row in rows
-                      if isinstance(row, dict) and isinstance(row.get("title"), str)
-                      and row["title"].startswith("Рецепт:"))
-        continuation = payload.get("continue")
-        if not continuation:
-            break
-        if not isinstance(continuation, dict) or not isinstance(continuation.get("cmcontinue"), str):
-            raise RecipeParseError("Некорректная пагинация Викиучебника")
-        token = continuation["cmcontinue"]
-        if token in seen:
-            raise RecipeParseError("Цикл пагинации Викиучебника")
-        seen.add(token)
-        continuation = {"cmcontinue": token, "continue": continuation.get("continue", "-||")}
-    else:
-        raise RecipeParseError("Слишком много страниц каталога")
+    for category in categories:
+        titles.update(wiki_links(wiki_html(category, rate), "Рецепт:"))
     if not titles:
         raise RecipeParseError("Пустой каталог Викиучебника")
     return sorted(titles)
 
 
+def parse_wiki_page(html, title):
+    soup = BeautifulSoup(html, "html.parser")
+    content = soup.select_one(".mw-parser-output")
+    revision = re.search(r'"wgRevisionId"\s*:\s*(\d+)', html)
+    if not content or not revision:
+        raise RecipeParseError("Не найдены текст или номер редакции Викиучебника")
+    return parse_wikibooks_response({"parse": {
+        "title": title, "text": str(content), "revid": int(revision[1]),
+    }})
+
+
 def scrape_wikibooks(title, rate):
-    payload = wiki_request({"action": "parse", "page": title, "prop": "text|revid"}, rate)
-    return parse_wikibooks_response(payload)
+    if not title.startswith("Рецепт:"):
+        raise ValueError("Недопустимый заголовок Викиучебника")
+    return parse_wiki_page(wiki_html(title, rate), title)

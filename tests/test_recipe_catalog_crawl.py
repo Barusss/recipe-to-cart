@@ -21,15 +21,14 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual(discover_gustivela(Mock()), ["test"])
         self.assertEqual(fetch.call_count, 2)
 
-    @patch("app.services.catalog_crawl.wiki_request")
-    def test_wiki_pagination(self, request):
-        request.side_effect = [
-            {"query": {"categorymembers": [{"title": "Рецепт:Блины"}, {"title": "Other"}]},
-             "continue": {"cmcontinue": "abc", "continue": "-||"}},
-            {"query": {"categorymembers": [{"title": "Рецепт:Блины"}, {"title": "Рецепт:Салат"}]}},
+    @patch("app.services.catalog_crawl.wiki_html")
+    def test_wiki_categories_and_links(self, html):
+        html.side_effect = [
+            '<a href="/wiki/Категория:Рецепты_по_алфавиту/А">А</a>',
+            '<a href="/wiki/Рецепт:Блины">Блины</a><a href="/wiki/Рецепт:Салат">Салат</a><a href="https://evil.example/wiki/Рецепт:Чужой">Чужой</a>',
         ]
         self.assertEqual(discover_wikibooks(Mock()), ["Рецепт:Блины", "Рецепт:Салат"])
-        self.assertEqual(request.call_args.args[0]["cmcontinue"], "abc")
+        self.assertEqual(html.call_count, 2)
 
     @patch("app.services.catalog_crawl.fetch", return_value=b'<!DOCTYPE foo><urlset/>')
     def test_reject_xml_entities(self, fetch):
