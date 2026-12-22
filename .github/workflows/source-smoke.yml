@@ -1,6 +1,13 @@
 name: Live recipe source smoke test
 on:
   workflow_dispatch:
+  push:
+    branches: [dev]
+    paths:
+      - 'app/services/**'
+      - 'app/domain/**'
+      - 'scripts/check_recipe_sources.py'
+      - '.github/workflows/source-smoke.yml'
   pull_request:
     branches: [dev]
     paths:
@@ -8,6 +15,7 @@ on:
       - 'app/domain/shopping.py'
       - 'app/services/recipe_parser.py'
       - 'app/services/mealdb.py'
+      - 'app/services/mealdb_ru.py'
       - 'app/services/wikibooks.py'
       - 'scripts/check_recipe_sources.py'
       - 'scripts/probe_recipe_sites.py'
@@ -19,7 +27,7 @@ permissions:
 jobs:
   source-smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
