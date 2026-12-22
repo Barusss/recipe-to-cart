@@ -99,7 +99,7 @@ class RecipeUseCases:
                 owner_id=owner_id,
                 title=imported.title,
                 description=description,
-                instructions="",
+                instructions=imported.instructions,
                 servings=imported.servings,
                 source_url=imported.source_url,
                 ingredients=ingredients,

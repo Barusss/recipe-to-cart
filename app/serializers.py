@@ -179,19 +179,26 @@ class ShoppingListCreateSerializer(serializers.Serializer):
 
 
 class RecipeImportSerializer(serializers.Serializer):
-    source = serializers.ChoiceField(choices=("mealdb", "wikibooks"), default="mealdb")
+    source = serializers.ChoiceField(choices=("mealdb", "wikibooks", "gustivela", "racion"), default="mealdb")
     meal_id = serializers.RegexField(regex=r"^[0-9]{1,12}$", required=False)
+    source_id = serializers.RegexField(regex=r"^[a-z0-9][a-z0-9_-]{0,150}$", required=False)
     title = serializers.CharField(max_length=180, required=False)
     variant = serializers.CharField(max_length=180, required=False, allow_blank=True)
 
     def validate(self, attrs):
         if attrs["source"] == "mealdb":
-            if "meal_id" not in attrs or "title" in attrs or "variant" in attrs:
+            if "meal_id" not in attrs or any(key in attrs for key in ("title", "variant", "source_id")):
                 raise serializers.ValidationError("Укажите только meal_id для TheMealDB.")
-        elif "title" not in attrs or "meal_id" in attrs:
-            raise serializers.ValidationError("Укажите title для Викиучебника.")
-        elif "://" in attrs["title"]:
-            raise serializers.ValidationError("Укажите название, а не URL.")
+        elif attrs["source"] == "wikibooks":
+            if "title" not in attrs or "meal_id" in attrs or "source_id" in attrs:
+                raise serializers.ValidationError("Укажите title для Викиучебника.")
+            if "://" in attrs["title"]:
+                raise serializers.ValidationError("Укажите название, а не URL.")
+        else:
+            if "source_id" not in attrs or any(key in attrs for key in ("meal_id", "title", "variant")):
+                raise serializers.ValidationError("Укажите source_id для выбранного источника.")
+            if attrs["source"] == "racion" and len(attrs["source_id"]) > 101:
+                raise serializers.ValidationError("Недопустимый идентификатор Рациона.")
         return attrs
 
 

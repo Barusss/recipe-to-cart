@@ -25,6 +25,9 @@ from app.infrastructure.composition import (
 )
 
 from app.infrastructure.wikibooks_importer import WikibooksImporter
+from app.infrastructure.russian_source_importer import RussianSourceImporter
+from app.services.racion import search_racion
+from app.services.recipe_parser import RecipeParseError
 
 from .serializers import (
     LoginSerializer,
@@ -174,6 +177,15 @@ class RecipeImportView(APIView):
                     "история авторства доступна по ссылке источника. "
                     "CC BY-SA 4.0; состав адаптирован для списка покупок.",
                 )
+            elif data["source"] in ("gustivela", "racion"):
+                description = {
+                    "gustivela": "Источник: Gustivela, CC0 1.0; состав нормализован.",
+                    "racion": "Источник: Рацион; импортированы только состав и количества на порцию. "
+                              "Оригинальные инструкции доступны по ссылке источника.",
+                }[data["source"]]
+                recipe = recipe_use_cases(RussianSourceImporter(data["source"])).import_recipe(
+                    request.user.pk, data["source_id"], description,
+                )
             else:
                 recipe = recipe_use_cases().import_by_meal_id(
                     request.user.pk, data["meal_id"],
@@ -194,6 +206,21 @@ class RecipeImportView(APIView):
             RecipeSerializer(recipe).data,
             status=status.HTTP_201_CREATED,
         )
+
+
+class RecipeSourceSearchView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        if request.query_params.get("source", "racion") != "racion":
+            raise ValidationError({"source": "Внешний поиск доступен для Рациона."})
+        try:
+            results = search_racion(request.query_params.get("q", ""))
+        except RecipeParseError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
+        except ValueError as exc:
+            raise ValidationError({"q": str(exc)}) from exc
+        return Response(results)
 
 
 class ShoppingListView(APIView):
