@@ -17,7 +17,8 @@
             {% if user.is_authenticated %}
                 <p class="mb-4">
                     Здравствуйте, <strong>{{ user.get_username }}</strong>!
-                    Каталог рецептов уже доступен, а списки покупок появятся позже.
+                    Вам доступны каталог рецептов, импорт из TheMealDB, выбор
+                    блюд с пересчётом порций и сохранённые списки покупок.
                 </p>
             {% else %}
                 <p class="mb-4">
@@ -33,6 +34,15 @@
                 {% if user.is_authenticated %}
                     <a class="btn btn-outline-secondary btn-lg px-4" href="{% url 'recipe-create' %}">
                         Создать рецепт
+                    </a>
+                    <a class="btn btn-outline-secondary btn-lg px-4" href="{% url 'recipe-import-page' %}">
+                        Импортировать рецепт
+                    </a>
+                    <a class="btn btn-outline-secondary btn-lg px-4" href="{% url 'shopping-lists-page' %}">
+                        Мои списки покупок
+                    </a>
+                    <a class="btn btn-outline-secondary btn-lg px-4" href="{% url 'selection' %}">
+                        Выбранные блюда
                     </a>
                     <form method="post" action="{% url 'logout' %}" class="d-grid d-sm-inline">
                         {% csrf_token %}

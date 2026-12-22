@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+
+{% block title %}Мои списки покупок — RecipeToCart{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-start gap-3 mb-4">
+    <div>
+        <h1 class="h2 mb-2">Мои списки покупок</h1>
+        <p class="text-secondary mb-0">
+            Здесь сохраняются списки продуктов, сформированные из выбранных блюд.
+        </p>
+    </div>
+    <div class="d-flex flex-wrap gap-2 align-self-start">
+        <a class="btn btn-outline-secondary" href="{% url 'selection' %}">К выбору блюд</a>
+        <a class="btn btn-warning" href="{% url 'recipe-catalog' %}">В каталог рецептов</a>
+    </div>
+</div>
+
+{% if shopping_lists %}
+    <div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-4">
+        {% for entry in shopping_lists %}
+            <div class="col">
+                <article class="card h-100 border-0 shadow-sm">
+                    <div class="card-body d-flex flex-column">
+                        <h2 class="h5 mb-2">
+                            <a class="link-dark text-decoration-none"
+                               href="{% url 'shopping-list-page' entry.shopping_list.id %}">
+                                {{ entry.shopping_list.name }}
+                            </a>
+                        </h2>
+                        <p class="small text-secondary mb-3">
+                            Создан: {{ entry.shopping_list.created_at|date:"d.m.Y H:i" }}
+                        </p>
+                        <p class="small mb-2">
+                            Продуктов: <strong>{{ entry.item_count }}</strong>
+                            · Куплено: <strong>{{ entry.checked_count }}</strong>
+                        </p>
+                        <div class="progress mb-3" role="progressbar"
+                             aria-label="Куплено продуктов"
+                             aria-valuenow="{{ entry.progress_percent }}"
+                             aria-valuemin="0" aria-valuemax="100"
+                             style="height: 0.5rem">
+                            <div class="progress-bar bg-success"
+                                 style="width: {{ entry.progress_percent }}%"></div>
+                        </div>
+                        <div class="mt-auto pt-2 d-flex gap-2">
+                            <a class="btn btn-sm btn-warning flex-grow-1"
+                               href="{% url 'shopping-list-page' entry.shopping_list.id %}">
+                                Открыть
+                            </a>
+                            <form method="post"
+                                  action="{% url 'shopping-list-delete-page' entry.shopping_list.id %}"
+                                  data-confirm="Удалить список «{{ entry.shopping_list.name }}»? Это действие нельзя отменить.">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-sm btn-outline-danger">
+                                    Удалить
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </article>
+            </div>
+        {% endfor %}
+    </div>
+{% else %}
+    <div class="card border-0 shadow-sm">
+        <div class="card-body text-center py-5">
+            <h2 class="h4 mb-2">Сохранённых списков пока нет</h2>
+            <p class="text-secondary mb-4">
+                Выберите блюда в каталоге, укажите количество порций и сформируйте
+                первый список покупок.
+            </p>
+            <a class="btn btn-warning px-4" href="{% url 'recipe-catalog' %}">
+                Перейти в каталог рецептов
+            </a>
+        </div>
+    </div>
+{% endif %}
+{% endblock %}

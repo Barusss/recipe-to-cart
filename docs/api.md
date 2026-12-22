@@ -143,6 +143,18 @@ GET /api/v1/recipes/sources/search/?source=racion&q=борщ
 ```
 
 Ответ — список объектов `source`, `source_id`, `title`, `source_url`.
+
+Поиск в TheMealDB (требуется авторизация):
+
+```
+GET /api/v1/recipes/sources/search/?source=mealdb&q=Arrabiata
+```
+
+Ответ содержит те же поля; `source_id` — идентификатор рецепта TheMealDB для
+последующего импорта через `POST /api/v1/recipes/import/` с `meal_id`.
+Веб-интерфейс `/recipes/import/` использует этот поиск, показывает состояние
+загрузки, ошибки и пустую выдачу, а после импорта открывает черновик
+для проверки ингредиентов и публикации.
 Для импорта выбранной карточки:
 
 ```json
