@@ -19,6 +19,7 @@ on:
       - 'app/services/mealdb_ru.py'
       - 'app/services/wikibooks.py'
       - 'app/services/gustivela.py'
+      - 'app/services/browser_recipes.py'
       - 'app/services/racion.py'
       - 'app/services/unitools.py'
       - 'app/services/source_http.py'
@@ -40,7 +41,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install -r requirements-processing.txt
+      - run: python -m pip install -r requirements-browser.txt
       - run: python -m scripts.check_recipe_sources
       - run: python -m scripts.check_russian_sources
       - name: Probe commercial sites only on manual runs
