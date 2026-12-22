@@ -37,6 +37,10 @@
                         <a class="nav-link{% if request.resolver_match.url_name == 'recipe-create' %} active{% endif %}"
                            href="{% url 'recipe-create' %}">Добавить рецепт</a>
                     </li>
+                    <li class="nav-item">
+                        <a class="nav-link{% if request.resolver_match.url_name == 'recipe-import-page' %} active{% endif %}"
+                           href="{% url 'recipe-import-page' %}">Импорт рецептов</a>
+                    </li>
                 {% endif %}
             </ul>
 

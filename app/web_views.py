@@ -1,3 +1,4 @@
+import re
 from fractions import Fraction
 
 from django.contrib import messages
@@ -9,14 +10,21 @@ from django.core.exceptions import PermissionDenied
 from django.forms import formset_factory
 from django.http import Http404
 from django.shortcuts import redirect, render
-from django.urls import reverse_lazy
+from django.urls import reverse, reverse_lazy
 from django.views import View
 from django.views.generic import CreateView, TemplateView
 
-from app.application.errors import RecipeNotFound, RecipePermissionDenied
+from app.application.errors import (
+    RecipeNotFound,
+    RecipePermissionDenied,
+    RecipeSourceNotFound,
+    RecipeSourceUnavailable,
+)
 from app.domain.recipes import RecipeIngredient as DomainRecipeIngredient
 from app.infrastructure.composition import recipe_use_cases
 from app.presentation import format_quantity
+from app.services.mealdb import API_URL as MEALDB_API_URL, search_meals
+from app.services.recipe_parser import RecipeParseError
 
 from .forms import (
     LoginForm,
@@ -249,8 +257,80 @@ class RecipeEditView(LoginRequiredMixin, View):
                 "formset": formset,
                 "recipe": recipe,
                 "is_edit": True,
+                "imported": request.GET.get("imported") == "1",
             },
         )
+
+
+class RecipeImportPageView(LoginRequiredMixin, View):
+    template_name = "recipes/import.html"
+
+    def get(self, request):
+        query = request.GET.get("q", "").strip()
+        results = None
+        search_error = ""
+        if query:
+            try:
+                meals = search_meals(query)
+            except RecipeParseError:
+                search_error = (
+                    "Не удалось выполнить поиск в TheMealDB. "
+                    "Попробуйте ещё раз позже."
+                )
+            except ValueError:
+                search_error = "Введите запрос длиной от 1 до 100 символов."
+            else:
+                results = [
+                    {
+                        "meal_id": meal.meal_id,
+                        "title": meal.title,
+                        "source_url": MEALDB_API_URL + meal.meal_id,
+                    }
+                    for meal in meals
+                ]
+        return render(
+            request,
+            self.template_name,
+            {
+                "query": query,
+                "results": results,
+                "search_error": search_error,
+                "edit_url_template": reverse(
+                    "recipe-edit",
+                    args=[0],
+                ).replace("/0/", "/__id__/"),
+            },
+        )
+
+    def post(self, request):
+        meal_id = request.POST.get("meal_id", "").strip()
+        if not re.fullmatch(r"[0-9]{1,12}", meal_id):
+            messages.error(request, "Некорректный идентификатор рецепта TheMealDB.")
+            return redirect("recipe-import-page")
+        try:
+            recipe = recipe_use_cases().import_by_meal_id(
+                request.user.id,
+                meal_id,
+            )
+        except RecipeSourceNotFound:
+            messages.error(request, "Рецепт не найден в TheMealDB.")
+        except RecipeSourceUnavailable as exc:
+            messages.error(
+                request,
+                f"Не удалось импортировать рецепт из TheMealDB: {exc}",
+            )
+        except ValueError as exc:
+            messages.error(request, f"Не удалось импортировать рецепт: {exc}")
+        else:
+            messages.success(
+                request,
+                "Рецепт импортирован как черновик. Проверьте ингредиенты "
+                "и количество порций перед публикацией.",
+            )
+            return redirect(
+                f"{reverse('recipe-edit', args=[recipe.id])}?imported=1"
+            )
+        return redirect("recipe-import-page")
 
 
 class RegisterView(CreateView):

@@ -26,6 +26,7 @@ from app.infrastructure.composition import (
 
 from app.infrastructure.wikibooks_importer import WikibooksImporter
 from app.infrastructure.russian_source_importer import RussianSourceImporter
+from app.services.mealdb import API_URL as MEALDB_API_URL, search_meals
 from app.services.racion import search_racion
 from app.services.recipe_parser import RecipeParseError
 
@@ -212,15 +213,43 @@ class RecipeSourceSearchView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
-        if request.query_params.get("source", "racion") != "racion":
-            raise ValidationError({"source": "Внешний поиск доступен для Рациона."})
+        source = request.query_params.get("source", "racion")
+        query = request.query_params.get("q", "")
+        if source == "racion":
+            return self._racion_search(query)
+        if source == "mealdb":
+            return self._mealdb_search(query)
+        raise ValidationError(
+            {"source": "Внешний поиск доступен для Рациона и TheMealDB."}
+        )
+
+    def _racion_search(self, query):
         try:
-            results = search_racion(request.query_params.get("q", ""))
+            results = search_racion(query)
         except RecipeParseError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
         except ValueError as exc:
             raise ValidationError({"q": str(exc)}) from exc
         return Response(results)
+
+    def _mealdb_search(self, query):
+        try:
+            meals = search_meals(query)
+        except RecipeParseError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
+        except ValueError as exc:
+            raise ValidationError({"q": str(exc)}) from exc
+        return Response(
+            [
+                {
+                    "source": "mealdb",
+                    "source_id": meal.meal_id,
+                    "title": meal.title,
+                    "source_url": MEALDB_API_URL + meal.meal_id,
+                }
+                for meal in meals
+            ]
+        )
 
 
 class ShoppingListView(APIView):
